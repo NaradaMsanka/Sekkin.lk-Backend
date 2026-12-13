@@ -23,10 +23,12 @@ public class AdminController {
     private final AdminService adminService;
     private final OrderService orders;
     private final AccountSecurityService accounts;
+    private final com.cosmetic.ecommerce.payzy.PayzyPaymentService payzyPayments;
 
-    public AdminController(AdminService adminService, OrderService orders, AccountSecurityService accounts) {
+    public AdminController(AdminService adminService, OrderService orders, AccountSecurityService accounts,
+                           com.cosmetic.ecommerce.payzy.PayzyPaymentService payzyPayments) {
         this.adminService = adminService;
-        this.orders = orders; this.accounts = accounts;
+        this.orders = orders; this.accounts = accounts; this.payzyPayments = payzyPayments;
     }
 
     // GET /api/admin/dashboard
@@ -61,6 +63,12 @@ public class AdminController {
     public ResponseEntity<AdminOrderDTO> collect(@PathVariable Long id, @jakarta.validation.Valid @RequestBody Collection request,
             java.security.Principal operator) {
         orders.recordCodCollection(id, request.amount(), request.reference(), operator.getName());
+        return ResponseEntity.ok(adminService.getOrder(id));
+    }
+
+    @PostMapping("/orders/{id}/payzy-verify")
+    public ResponseEntity<AdminOrderDTO> verifyPayzy(@PathVariable Long id) {
+        payzyPayments.verifyAdmin(id);
         return ResponseEntity.ok(adminService.getOrder(id));
     }
 

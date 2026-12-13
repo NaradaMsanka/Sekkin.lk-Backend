@@ -11,6 +11,8 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.authorization.AuthorizationDecision;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
@@ -19,6 +21,7 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import jakarta.servlet.http.HttpServletResponse;
 import com.cosmetic.ecommerce.security.RequestThrottle;
+import com.cosmetic.ecommerce.payzy.PayzyProperties;
 
 import java.util.List;
 
@@ -30,7 +33,11 @@ public class SecurityConfig {
     @Autowired
     private JwtFilter jwtFilter;
 
-    @Value("${app.cors.allowed-origins:https://sekkin-lk-frontend.vercel.app,http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173}")
+    // Some narrow controller tests omit PayzyProperties; the safe fallback remains admin-only.
+    @Autowired(required = false)
+    private PayzyProperties payzyProperties;
+
+    @Value("${app.cors.allowed-origins:https://www.sekkin.lk,https://sekkin-lk-frontend.vercel.app,http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173}")
     private String allowedOrigins;
 
     @Bean
@@ -93,6 +100,19 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/products/**", "/uploads/**").permitAll()
                         .requestMatchers("/api/products/**", "/api/upload").hasAuthority("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/categories/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/payments/payzy/availability").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/payments/payzy/return").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/payments/payzy/initiate",
+                                "/api/payments/payzy/checkout/cart", "/api/payments/payzy/checkout/direct")
+                        .access((authentication, context) -> {
+                            var account = authentication.get();
+                            boolean signedIn = account != null && account.isAuthenticated()
+                                    && !(account instanceof AnonymousAuthenticationToken);
+                            boolean adminOnly = payzyProperties == null || payzyProperties.isAdminOnly();
+                            boolean admin = signedIn && account.getAuthorities().stream()
+                                    .anyMatch(authority -> "ADMIN".equals(authority.getAuthority()));
+                            return new AuthorizationDecision(signedIn && (!adminOnly || admin));
+                        })
                         .requestMatchers(HttpMethod.POST, "/api/orders/direct").authenticated()
                         .requestMatchers(HttpMethod.PUT, "/api/orders/*/status").hasAuthority("ADMIN")
                         .requestMatchers(HttpMethod.PATCH, "/api/orders/*/status").hasAuthority("ADMIN")

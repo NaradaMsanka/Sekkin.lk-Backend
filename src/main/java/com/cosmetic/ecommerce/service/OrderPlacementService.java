@@ -14,6 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.*;
 import java.util.function.Supplier;
+import java.util.function.Consumer;
 
 /** Coordinates retries outside the creation transaction, including PostgreSQL unique-key rollback. */
 @Service
@@ -23,27 +24,51 @@ public class OrderPlacementService {
     private final UserRepository users;
     private final TransactionTemplate transactions;
     private final boolean checkoutEnabled;
+    private final boolean sandboxPayzy;
 
     public OrderPlacementService(OrderService service, OrderRepository orders, UserRepository users, PlatformTransactionManager manager,
-            @org.springframework.beans.factory.annotation.Value("${app.checkout.enabled:true}") boolean checkoutEnabled) {
+            @org.springframework.beans.factory.annotation.Value("${app.checkout.enabled:true}") boolean checkoutEnabled,
+            @org.springframework.beans.factory.annotation.Value("${app.payzy.test-mode:on}") String payzyTestMode) {
         this.service = service; this.orders = orders; this.users = users;
         this.checkoutEnabled = checkoutEnabled;
+        this.sandboxPayzy = "on".equals(payzyTestMode);
         transactions = new TransactionTemplate(manager);
         transactions.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     public Order placeDirect(String key, DirectOrderRequestDTO request, String email) {
+        return placeDirectForMethod(key, request, email, false, ignored -> {});
+    }
+
+    public Order placeDirectPayzy(String key, DirectOrderRequestDTO request, String email, Consumer<Order> createPayment) {
+        return placeDirectForMethod(key, request, email, true, createPayment);
+    }
+
+    private Order placeDirectForMethod(String key, DirectOrderRequestDTO request, String email, boolean payzy, Consumer<Order> createPayment) {
         requireCheckoutEnabled();
+        if (!(payzy ? "PAYZY" : "COD").equals(normalize(request.getPaymentMethod())))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Payment method does not match this checkout route");
         requireExpectedTotal(request.getExpectedTotal());
         String actor = actor(email);
         String scope = hash(canonical("DIRECT", actor, validateKey(key)));
-        String fingerprint = hash(canonical(request.getProductId(), request.getQuantity(), request.getName(), request.getPhoneNumber(),
+        String intent = canonical(request.getProductId(), request.getQuantity(), request.getName(), request.getPhoneNumber(),
                 request.getAddress(), request.getPostalCode(), request.getEmail(), normalize(request.getPaymentMethod()),
-                normalize(request.getCouponCode()), request.getExpectedTotal().stripTrailingZeros().toPlainString()));
-        return place(scope, fingerprint, () -> service.createDirectOrder(request, email, scope, fingerprint));
+                normalize(request.getCouponCode()), request.getExpectedTotal().stripTrailingZeros().toPlainString(),
+                payzy ? request.getCity() : "", payzy ? request.getState() : "");
+        String fingerprint = hash(payzy ? intent + canonical(sandboxPayzy) : intent);
+        return place(scope, fingerprint, () -> payzy ? service.createPayzyDirectOrder(request, email, scope, fingerprint, sandboxPayzy)
+                : service.createDirectOrder(request, email, scope, fingerprint), createPayment);
     }
 
     public Order placeCart(String key, CartOrderRequestDTO request, String email) {
+        return placeCartForMethod(key, request, email, false, ignored -> {});
+    }
+
+    public Order placeCartPayzy(String key, CartOrderRequestDTO request, String email, Consumer<Order> createPayment) {
+        return placeCartForMethod(key, request, email, true, createPayment);
+    }
+
+    private Order placeCartForMethod(String key, CartOrderRequestDTO request, String email, boolean payzy, Consumer<Order> createPayment) {
         requireCheckoutEnabled();
         requireExpectedTotal(request.getExpectedTotal());
         String actor = actor(email);
@@ -63,16 +88,24 @@ public class OrderPlacementService {
         // Preserve replay of older requests that did not include editable contact details.
         if (request.getCustomerName() != null || request.getCustomerEmail() != null || request.getPostalCode() != null)
             intent += canonical(request.getCustomerName(), request.getCustomerEmail(), request.getPostalCode());
-        String fingerprint = hash(intent);
-        return place(scope, fingerprint, () -> service.createOrder(email, request.getShippingAddress(), request.getCouponCode(),
-                request.getExpectedTotal(), scope, fingerprint, request.getCartItems(), request.getCustomerPhone(),
-                request.getCustomerName(), request.getCustomerEmail(), request.getPostalCode()));
+        String fingerprint = hash(payzy ? intent + canonical("PAYZY", request.getCity(), request.getState(), sandboxPayzy) : intent);
+        return place(scope, fingerprint, () -> payzy
+                ? service.createPayzyCartOrder(email, request.getShippingAddress(), request.getCouponCode(), request.getExpectedTotal(),
+                        scope, fingerprint, request.getCartItems(), request.getCustomerPhone(), request.getCustomerName(),
+                        request.getCustomerEmail(), request.getPostalCode(), sandboxPayzy)
+                : service.createOrder(email, request.getShippingAddress(), request.getCouponCode(), request.getExpectedTotal(),
+                        scope, fingerprint, request.getCartItems(), request.getCustomerPhone(), request.getCustomerName(),
+                        request.getCustomerEmail(), request.getPostalCode()), createPayment);
     }
 
-    private Order place(String keyHash, String fingerprint, Supplier<Order> create) {
+    private Order place(String keyHash, String fingerprint, Supplier<Order> create, Consumer<Order> afterCreate) {
         Order existing = lookup(keyHash);
         if (existing != null) return matching(existing, fingerprint);
-        try { return transactions.execute(status -> create.get()); }
+        try { return transactions.execute(status -> {
+            Order order = create.get();
+            afterCreate.accept(order);
+            return order;
+        }); }
         catch (RuntimeException failedAttempt) {
             // The failed transaction has fully rolled back before this fresh transaction starts.
             // A concurrent winner may have consumed the last unit or violated our unique request key.

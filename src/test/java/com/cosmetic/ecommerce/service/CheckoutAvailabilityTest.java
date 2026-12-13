@@ -18,7 +18,7 @@ class CheckoutAvailabilityTest {
 
     private org.springframework.test.web.servlet.MockMvc paused() {
         return MockMvcBuilders.standaloneSetup(new OrderController(service,
-                new OrderPlacementService(service, orders, users, transactions, false))).build();
+                new OrderPlacementService(service, orders, users, transactions, false, "on"))).build();
     }
 
     @Test void pausedDirectCheckoutReturns503AndRetryAfterBeforeAnyReadsOrWrites() throws Exception {
