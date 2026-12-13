@@ -56,6 +56,21 @@ public class OrderService {
     public Order createOrder(String email, String address, String coupon, BigDecimal expectedTotal, String keyHash, String fingerprint,
             List<com.cosmetic.ecommerce.dto.CartOrderRequestDTO.CartLine> expectedItems, String customerPhone,
             String customerName, String customerEmail, String postalCode) {
+        return createCartOrder(email, address, coupon, expectedTotal, keyHash, fingerprint, expectedItems,
+                customerPhone, customerName, customerEmail, postalCode, false, false);
+    }
+
+    @Transactional
+    public Order createPayzyCartOrder(String email, String address, String coupon, BigDecimal expectedTotal, String keyHash, String fingerprint,
+            List<com.cosmetic.ecommerce.dto.CartOrderRequestDTO.CartLine> expectedItems, String customerPhone,
+            String customerName, String customerEmail, String postalCode, boolean sandboxPayzy) {
+        return createCartOrder(email, address, coupon, expectedTotal, keyHash, fingerprint, expectedItems,
+                customerPhone, customerName, customerEmail, postalCode, true, sandboxPayzy);
+    }
+
+    private Order createCartOrder(String email, String address, String coupon, BigDecimal expectedTotal, String keyHash, String fingerprint,
+            List<com.cosmetic.ecommerce.dto.CartOrderRequestDTO.CartLine> expectedItems, String customerPhone,
+            String customerName, String customerEmail, String postalCode, boolean payzy, boolean sandboxPayzy) {
         if (address == null || address.isBlank()) throw bad("Shipping address is required");
         // Every cart mutation locks its owning user first. Checkout shares that lock until commit.
         Cart cart = cartService.getCart(email);
@@ -77,14 +92,14 @@ public class OrderService {
                 .map(item -> new OrderPricing.Line(locked.get(item.getProduct().getId()), item.getQuantity())).toList();
         OrderPricing.Totals totals = priceAndValidateStock(lines, coupon);
         verifyExpectedTotal(expectedTotal, totals.total());
-        Order order = newOrder(keyHash, fingerprint);
+        Order order = newOrder(keyHash, fingerprint, payzy, sandboxPayzy);
         order.setUser(cart.getUser()); order.setShippingAddress(address);
         order.setCustomerName(customerName == null || customerName.isBlank() ? cart.getUser().getName() : customerName.trim());
         order.setCustomerEmail(customerEmail == null || customerEmail.isBlank() ? cart.getUser().getEmail() : customerEmail.trim());
         order.setCustomerPhone(customerPhone); order.setPostalCode(postalCode == null || postalCode.isBlank() ? null : postalCode.trim());
-        applyTotals(order, totals); reserveItems(order, lines);
+        applyTotals(order, totals); addOrderItems(order, lines, !sandboxPayzy);
         Order saved = orderRepository.saveAndFlush(order);
-        cartService.clearCart(email);
+        if (!payzy) cartService.clearCart(email);
         return saved;
     }
 
@@ -95,10 +110,20 @@ public class OrderService {
 
     @Transactional
     public Order createDirectOrder(DirectOrderRequestDTO request, String email, String keyHash, String fingerprint) {
+        return createDirectOrderForMethod(request, email, keyHash, fingerprint, false, false);
+    }
+
+    @Transactional
+    public Order createPayzyDirectOrder(DirectOrderRequestDTO request, String email, String keyHash, String fingerprint, boolean sandboxPayzy) {
+        return createDirectOrderForMethod(request, email, keyHash, fingerprint, true, sandboxPayzy);
+    }
+
+    private Order createDirectOrderForMethod(DirectOrderRequestDTO request, String email, String keyHash, String fingerprint,
+            boolean payzy, boolean sandboxPayzy) {
         if (email == null || email.isBlank() || "anonymousUser".equals(email))
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in required");
         String method = request.getPaymentMethod() == null ? "" : request.getPaymentMethod().trim().toUpperCase(Locale.ROOT);
-        if (!"COD".equals(method)) throw bad("Online payments are not enabled. Use cash on delivery.");
+        if (!(payzy ? "PAYZY" : "COD").equals(method)) throw bad("Payment method does not match this checkout route");
         if (request.getProductId() == null) throw bad("Product ID is required");
         User account = userRepository.findByEmailForUpdate(email);
         if (account == null || !account.isEnabled()) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Account unavailable");
@@ -107,16 +132,16 @@ public class OrderService {
         List<OrderPricing.Line> lines = List.of(new OrderPricing.Line(product, request.getQuantity()));
         OrderPricing.Totals totals = priceAndValidateStock(lines, request.getCouponCode());
         verifyExpectedTotal(request.getExpectedTotal(), totals.total());
-        Order order = newOrder(keyHash, fingerprint);
+        Order order = newOrder(keyHash, fingerprint, payzy, sandboxPayzy);
         order.setUser(account); order.setCustomerName(request.getName()); order.setCustomerPhone(request.getPhoneNumber());
         order.setCustomerEmail(request.getEmail()); order.setShippingAddress(request.getAddress()); order.setPostalCode(request.getPostalCode());
-        applyTotals(order, totals); reserveItems(order, lines);
+        applyTotals(order, totals); addOrderItems(order, lines, !sandboxPayzy);
         return orderRepository.saveAndFlush(order);
     }
 
-    private Order newOrder(String keyHash, String fingerprint) {
-        Order order = new Order(); order.setStatus("PENDING"); order.setPaymentMethod("COD");
-        order.setPaymentStatus("PENDING_COD"); order.setInventoryReserved(true);
+    private Order newOrder(String keyHash, String fingerprint, boolean payzy, boolean sandboxPayzy) {
+        Order order = new Order(); order.setStatus("PENDING"); order.setPaymentMethod(payzy ? "PAYZY" : "COD");
+        order.setPaymentStatus(payzy ? "PENDING" : "PENDING_COD"); order.setInventoryReserved(!sandboxPayzy);
         order.setRequestKeyHash(keyHash); order.setRequestFingerprint(fingerprint); return order;
     }
 
@@ -132,10 +157,13 @@ public class OrderService {
         return products;
     }
 
-    private void reserveItems(Order order, List<OrderPricing.Line> lines) {
+    private void addOrderItems(Order order, List<OrderPricing.Line> lines, boolean reserveInventory) {
         for (OrderPricing.Line line : lines) {
-            Product product = line.product(); product.setStockQuantity(product.getStockQuantity() - line.quantity());
-            productRepository.save(product);
+            Product product = line.product();
+            if (reserveInventory) {
+                product.setStockQuantity(product.getStockQuantity() - line.quantity());
+                productRepository.save(product);
+            }
             OrderItem item = new OrderItem(); item.setOrder(order); item.setProduct(product);
             item.setQuantity(line.quantity()); item.setPrice(storedMoney(OrderPricing.unitPrice(product))); order.getOrderItems().add(item);
         }
@@ -213,7 +241,8 @@ public class OrderService {
         if ("PROCESSING".equals(order.getStatus()) && order.getAcceptedAt() != null && reference.equals(order.getAcceptanceReference())) return order;
         if (!"PENDING".equals(order.getStatus())) throw conflict("Only a pending order request can be accepted");
         if (!Boolean.TRUE.equals(order.getInventoryReserved())) throw conflict("Historical inventory reservation needs manual review before acceptance");
-        if (!"COD".equals(order.getPaymentMethod()) || !"PENDING_COD".equals(order.getPaymentStatus()))
+        if (!("COD".equals(order.getPaymentMethod()) && "PENDING_COD".equals(order.getPaymentStatus()))
+                && !("PAYZY".equals(order.getPaymentMethod()) && "PAID".equals(order.getPaymentStatus())))
             throw conflict("Historical payment state needs manual review before acceptance");
         order.setStatus("PROCESSING"); order.setAcceptedAt(LocalDateTime.now()); order.setAcceptedBy(operator); order.setAcceptanceReference(reference);
         return orderRepository.save(order);

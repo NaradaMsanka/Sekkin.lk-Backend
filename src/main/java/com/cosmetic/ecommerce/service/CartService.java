@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import java.math.BigDecimal;
+import java.util.Map;
 
 @Service
 @Transactional
@@ -71,6 +72,21 @@ public class CartService {
 
     public void clearCart(String email) {
         Cart cart = getCart(email); cart.getItems().clear(); cart.setTotalPrice(0.0); cartRepository.save(cart);
+    }
+
+    /** Remove only quantities purchased by a verified online order. Later cart additions survive. */
+    public void removePurchasedQuantities(String email, Map<Long, Integer> purchased) {
+        Cart cart = getCart(email);
+        cart.getItems().removeIf(item -> {
+            Integer quantity = purchased.get(item.getProduct().getId());
+            if (quantity == null || quantity <= 0) return false;
+            int remaining = item.getQuantity() - quantity;
+            if (remaining <= 0) return true;
+            item.setQuantity(remaining);
+            return false;
+        });
+        recalculate(cart);
+        cartRepository.save(cart);
     }
 
     private Product requireProduct(Long id) {

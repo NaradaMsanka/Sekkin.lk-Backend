@@ -12,6 +12,8 @@ public class OrderResponseDTO {
     private String couponCode;
     private java.math.BigDecimal couponPercentage;
     private Double couponDiscount;
+    private String paymentMethod;
+    private String paymentStatus;
 
     public OrderResponseDTO(Long id, String shippingAddress, Double totalAmount, String status, LocalDateTime orderDate) {
         this.id = id;
@@ -35,4 +37,8 @@ public class OrderResponseDTO {
     public void setCouponPercentage(java.math.BigDecimal value) { couponPercentage = value; }
     public Double getCouponDiscount() { return couponDiscount; }
     public void setCouponDiscount(Double value) { couponDiscount = value; }
+    public String getPaymentMethod() { return paymentMethod; }
+    public void setPaymentMethod(String value) { paymentMethod = value; }
+    public String getPaymentStatus() { return paymentStatus; }
+    public void setPaymentStatus(String value) { paymentStatus = value; }
 }

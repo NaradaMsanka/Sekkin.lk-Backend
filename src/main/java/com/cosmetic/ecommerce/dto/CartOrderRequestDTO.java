@@ -11,6 +11,8 @@ public class CartOrderRequestDTO {
     @Size(max = 160) private String customerName;
     @Email @Size(max = 254) private String customerEmail;
     @Size(max = 40) private String postalCode;
+    @Size(max = 100) private String city;
+    @Size(max = 100) private String state;
     @Size(max = 80) private String couponCode;
     @NotNull @DecimalMin("0.01") @DecimalMax("999999999999999.99") @Digits(integer = 15, fraction = 2) private BigDecimal expectedTotal;
     @NotNull @Size(min = 1, max = 200)

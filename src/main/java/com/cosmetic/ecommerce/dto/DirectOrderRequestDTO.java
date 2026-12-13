@@ -24,14 +24,16 @@ public class DirectOrderRequestDTO {
     @jakarta.validation.constraints.Size(max = 2000) private String address;
 
     @jakarta.validation.constraints.Size(max = 40) private String postalCode;
+    @jakarta.validation.constraints.Size(max = 100) private String city;
+    @jakarta.validation.constraints.Size(max = 100) private String state;
 
     @NotBlank(message = "Email is required")
     @jakarta.validation.constraints.Size(max = 254) private String email;
 
-    // COD only until online payments have verified provider integration.
+    // Each checkout route accepts only its own method; Payzy availability is enforced server-side.
     @NotBlank(message = "Payment method is required")
     @jakarta.validation.constraints.Size(max = 16)
-    @Pattern(regexp = "(?i)\\s*COD\\s*", message = "Online payments are not enabled. Use cash on delivery.")
+    @Pattern(regexp = "(?i)\\s*(COD|PAYZY)\\s*", message = "Unsupported payment method.")
     private String paymentMethod;
 
     @jakarta.validation.constraints.Size(max = 80) private String couponCode;

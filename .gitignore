@@ -1,6 +1,7 @@
 HELP.md
 .env
 .env.local
+!.env.example
 .env.*.local
 target/
 .mvn/wrapper/maven-wrapper.jar

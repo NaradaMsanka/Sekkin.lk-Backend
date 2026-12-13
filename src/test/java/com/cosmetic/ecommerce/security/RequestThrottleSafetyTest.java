@@ -84,6 +84,19 @@ class RequestThrottleSafetyTest {
         assertEquals(200, handled.get());
     }
 
+    @Test void publicPayzyReturnIsRateLimitedBeforeHandler() throws Exception {
+        AbuseRateLimitFilter filter = new AbuseRateLimitFilter(new RequestThrottle());
+        AtomicInteger handled = new AtomicInteger();
+        for (int i = 0; i < 31; i++) {
+            MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/payments/payzy/return");
+            request.setRemoteAddr("192.0.2.30");
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            filter.doFilter(request, response, (req, res) -> handled.incrementAndGet());
+            assertEquals(i == 30 ? 429 : 200, response.getStatus());
+        }
+        assertEquals(30, handled.get());
+    }
+
     private static class MutableClock extends Clock {
         private long millis = 100_000;
         public ZoneId getZone() { return ZoneOffset.UTC; }

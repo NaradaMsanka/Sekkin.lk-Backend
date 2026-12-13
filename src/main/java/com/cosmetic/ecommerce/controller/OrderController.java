@@ -56,6 +56,7 @@ public class OrderController {
         return ResponseEntity.ok(orderService.getUserOrders(loggedInEmail()).stream().map(order -> {
             OrderResponseDTO dto = new OrderResponseDTO(order.getId(), order.getShippingAddress(), order.getTotalAmount(), order.getStatus(), order.getOrderDate());
             dto.setDeliveryCharge(order.getDeliveryCharge()); dto.setCouponCode(order.getCouponCode());
+            dto.setPaymentMethod(order.getPaymentMethod()); dto.setPaymentStatus(order.getPaymentStatus());
             dto.setCouponPercentage(order.getCouponPercentage()); dto.setCouponDiscount(order.getCouponDiscount()); return dto;
         }).toList());
     }
@@ -76,6 +77,7 @@ public class OrderController {
     private OrderResponseDTO summary(Order order) {
         OrderResponseDTO dto = new OrderResponseDTO(order.getId(), order.getShippingAddress(), order.getTotalAmount(), order.getStatus(), order.getOrderDate());
         dto.setDeliveryCharge(order.getDeliveryCharge());
+        dto.setPaymentMethod(order.getPaymentMethod()); dto.setPaymentStatus(order.getPaymentStatus());
         dto.setCouponCode(order.getCouponCode()); dto.setCouponPercentage(order.getCouponPercentage()); dto.setCouponDiscount(order.getCouponDiscount());
         return dto;
     }

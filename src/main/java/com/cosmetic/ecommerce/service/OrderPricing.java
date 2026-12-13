@@ -16,6 +16,8 @@ public final class OrderPricing {
     public record Totals(BigDecimal subtotal, BigDecimal productSavings, BigDecimal couponDiscount,
                          BigDecimal deliveryCharge, BigDecimal total, String couponCode, BigDecimal couponPercentage) {
         public BigDecimal savings() { return productSavings.add(couponDiscount); }
+        /** Merchandise after the coupon, before the one per-order delivery charge. */
+        public BigDecimal merchandisePayable() { return subtotal.subtract(couponDiscount); }
     }
 
     public static BigDecimal unitPrice(Product product) {
@@ -50,8 +52,9 @@ public final class OrderPricing {
             discount = money(eligibleSubtotal.multiply(promotion.percentage()).movePointLeft(2)).min(eligibleSubtotal);
         }
         // Promotions affect selected merchandise only. Delivery is never discounted.
+        BigDecimal merchandisePayable = money(subtotal.subtract(discount));
         return new Totals(money(subtotal), money(productSavings), money(discount), DELIVERY_CHARGE,
-                money(subtotal.subtract(discount).add(DELIVERY_CHARGE)), promotion == null ? null : promotion.code(), promotion == null ? null : promotion.percentage());
+                merchandisePayable.add(DELIVERY_CHARGE), promotion == null ? null : promotion.code(), promotion == null ? null : promotion.percentage());
     }
 
     private static BigDecimal money(BigDecimal value) { return value.setScale(2, RoundingMode.HALF_UP); }

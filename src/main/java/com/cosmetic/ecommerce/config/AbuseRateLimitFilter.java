@@ -16,9 +16,10 @@ public class AbuseRateLimitFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        if ("POST".equals(request.getMethod())) {
-            String path = request.getServletPath();
-            if (path.isEmpty()) path = request.getRequestURI();
+        String path = request.getServletPath();
+        if (path.isEmpty()) path = request.getRequestURI();
+        if ("POST".equals(request.getMethod()) || "GET".equals(request.getMethod())
+                && "/api/payments/payzy/return".equals(path)) {
             String scope = null;
             int limit = 30;
             Duration window = Duration.ofMinutes(5);
@@ -32,6 +33,9 @@ public class AbuseRateLimitFilter extends OncePerRequestFilter {
                 scope = "register-ip"; limit = 10; window = Duration.ofHours(1);
             } else if ("/api/orders/direct".equals(path) || "/api/orders".equals(path)) {
                 scope = "orders-ip"; window = Duration.ofMinutes(1);
+            }
+            else if ("/api/payments/payzy/return".equals(path)) {
+                scope = "payzy-return-ip"; limit = 30; window = Duration.ofMinutes(1);
             }
             if (scope != null) {
                 // Never trust a caller-supplied X-Forwarded-For. Verify proxy attribution in staging.

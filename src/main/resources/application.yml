@@ -54,6 +54,22 @@ spring:
         dialect: org.hibernate.dialect.PostgreSQLDialect
 
 app:
+  payzy:
+    enabled: ${PAYZY_ENABLED:false}
+    admin-only: ${PAYZY_ADMIN_ONLY:true}
+    shop-id: ${PAYZY_SHOP_ID:1838}
+    shop-secret: ${PAYZY_SHOP_SECRET:}
+    test-mode: ${PAYZY_TEST_MODE:on}
+    checkout-url: ${PAYZY_CHECKOUT_URL:https://api.payzypay.xyz/checkout/custom-checkout}
+    response-url: ${PAYZY_RESPONSE_URL:}
+    browser-return-url: ${PAYZY_BROWSER_RETURN_URL:https://www.sekkin.lk/payment/payzy/return}
+    checkout-allowed-hosts: ${PAYZY_CHECKOUT_ALLOWED_HOSTS:}
+    status-test-base-url: ${PAYZY_STATUS_TEST_BASE_URL:https://api.payzypay.xyz}
+    status-live-base-url: ${PAYZY_STATUS_LIVE_BASE_URL:https://api.payzy.lk}
+    status-amount-basis: ${PAYZY_STATUS_AMOUNT_BASIS:UNCONFIRMED}
+    live-checkout-confirmed: ${PAYZY_LIVE_CHECKOUT_CONFIRMED:false}
+    reconciliation-enabled: ${PAYZY_RECONCILIATION_ENABLED:true}
+    reconcile-interval-ms: ${PAYZY_RECONCILE_INTERVAL_MS:60000}
   password-reset:
     enabled: ${PASSWORD_RESET_ENABLED:false}
     frontend-url: ${PASSWORD_RESET_FRONTEND_URL:https://www.sekkin.lk}
@@ -61,7 +77,7 @@ app:
   checkout:
     enabled: ${CHECKOUT_ENABLED:false}
   cors:
-    allowed-origins: ${CORS_ALLOWED_ORIGINS:https://sekkin-lk-frontend.vercel.app,http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173}
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:https://www.sekkin.lk,https://sekkin-lk-frontend.vercel.app,http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173}
 
 logging:
   level:

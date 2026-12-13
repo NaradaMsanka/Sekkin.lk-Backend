@@ -68,6 +68,8 @@ class PostgresReleaseIntegrationTest {
             statement.execute(passwordResetMigration); statement.execute(passwordResetMigration);
             String promotionsMigration = Files.readString(Path.of("docs/migrations/2026-11-24-product-promotions.sql"));
             statement.execute(promotionsMigration); statement.execute(promotionsMigration);
+            String payzyMigration = Files.readString(Path.of("docs/migrations/2026-12-09-payzy-payment-transactions.sql"));
+            statement.execute(payzyMigration);
         }
         properties.add("spring.datasource.url", () -> URL);
         properties.add("spring.datasource.username", () -> "sekkin_test");

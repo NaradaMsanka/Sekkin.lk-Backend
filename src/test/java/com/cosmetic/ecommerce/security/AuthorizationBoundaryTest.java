@@ -39,6 +39,7 @@ class AuthorizationBoundaryTest {
     @MockBean UserRepository users;
     @MockBean OrderService orders;
     @MockBean AdminService admins;
+    @MockBean com.cosmetic.ecommerce.payzy.PayzyPaymentService payzyPayments;
     @MockBean ProductService products;
     @MockBean CategoryService categories;
     @MockBean CloudinaryService images;

@@ -3,6 +3,7 @@ package com.cosmetic.ecommerce.service;
 import com.cosmetic.ecommerce.controller.OrderController;
 import com.cosmetic.ecommerce.dto.DirectOrderRequestDTO;
 import com.cosmetic.ecommerce.entity.*;
+import com.cosmetic.ecommerce.payzy.PayzyAmounts;
 import com.cosmetic.ecommerce.repository.*;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -66,6 +67,98 @@ class OrderShippingTest {
             assertEquals(400.0, order.getDeliveryCharge()); assertEquals(expected, order.getTotalAmount());
             assertEquals("PENDING_COD", order.getPaymentStatus());
         }
+    }
+
+    @Test void cartAndBuyNowStoreConfirmedFourteenThousandTotalFromCatalog() {
+        Product product = product(1, "6800.00");
+        when(products.findByIdForUpdate(1L)).thenReturn(Optional.of(product));
+        when(carts.getCart(email)).thenReturn(cart(product, 2)); saveOrders();
+        Order cartOrder = service.createOrder(email, "Test address", null, new BigDecimal("14000.00"), null, null);
+        DirectOrderRequestDTO request = direct(product, 2, null);
+        request.setExpectedTotal(new BigDecimal("14000.00"));
+        Order buyNowOrder = service.createDirectOrder(request, email);
+        Order payzyCart = service.createPayzyCartOrder(email, "Test address", null, new BigDecimal("14000.00"),
+                null, null, List.of(new com.cosmetic.ecommerce.dto.CartOrderRequestDTO.CartLine(1L, 2)),
+                "0000000000", "Fixture Buyer", email, "10100", false);
+        request.setPaymentMethod("PAYZY");
+        Order payzyBuyNow = service.createPayzyDirectOrder(request, email, null, null, false);
+        for (Order order : List.of(cartOrder, buyNowOrder, payzyCart, payzyBuyNow)) {
+            assertEquals(14000.0, order.getTotalAmount());
+            assertEquals(400.0, order.getDeliveryCharge());
+            assertEquals(new BigDecimal("13600.00"), PayzyAmounts.fromStoredOrder(order).xAmount());
+            assertEquals(new BigDecimal("400.00"), PayzyAmounts.fromStoredOrder(order).xFreight());
+        }
+        assertEquals("PENDING", payzyCart.getPaymentStatus());
+        assertEquals("PENDING", payzyBuyNow.getPaymentStatus());
+        assertEquals("PAYZY", payzyCart.getPaymentMethod());
+        assertEquals("PAYZY", payzyBuyNow.getPaymentMethod());
+        verify(carts, times(1)).clearCart(email); // COD clears at placement; Payzy waits for verification.
+    }
+
+    @Test void sandboxPayzyCartAndBuyNowDoNotChangeProductStock() {
+        Product product = product(1, "6800.00");
+        when(products.findByIdForUpdate(1L)).thenReturn(Optional.of(product));
+        when(carts.getCart(email)).thenReturn(cart(product, 2)); saveOrders();
+        Order payzyCart = service.createPayzyCartOrder(email, "Test address", null, new BigDecimal("14000.00"),
+                null, null, List.of(new com.cosmetic.ecommerce.dto.CartOrderRequestDTO.CartLine(1L, 2)),
+                "0000000000", "Fixture Buyer", email, "10100", true);
+        DirectOrderRequestDTO request = direct(product, 2, null);
+        request.setPaymentMethod("PAYZY"); request.setExpectedTotal(new BigDecimal("14000.00"));
+        Order payzyBuyNow = service.createPayzyDirectOrder(request, email, null, null, true);
+        for (Order order : List.of(payzyCart, payzyBuyNow)) {
+            assertFalse(order.getInventoryReserved());
+            assertEquals("PAYZY", order.getPaymentMethod());
+            assertEquals(1, order.getOrderItems().size());
+            assertEquals(new BigDecimal("13600.00"), PayzyAmounts.fromStoredOrder(order).xAmount());
+            assertEquals(new BigDecimal("400.00"), PayzyAmounts.fromStoredOrder(order).xFreight());
+            assertEquals(14000.0, order.getTotalAmount());
+        }
+        assertEquals(100, product.getStockQuantity());
+        verify(products, never()).save(any());
+        verify(carts, never()).clearCart(any());
+        payzyCart.setId(10L);
+        when(orders.findByIdForUpdate(10L)).thenReturn(Optional.of(payzyCart));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> service.acceptOrder(10L, "sandbox-test", "admin@example.test"));
+        service.updateOrderStatus(10L, "CANCELLED");
+        assertEquals("CANCELLED", payzyCart.getStatus());
+        assertEquals(100, product.getStockQuantity());
+        verify(products, never()).save(any());
+    }
+
+    @Test void livePayzyBuyNowStillReservesProductStock() {
+        Product product = product(1, "6800.00");
+        when(products.findByIdForUpdate(1L)).thenReturn(Optional.of(product)); saveOrders();
+        DirectOrderRequestDTO request = direct(product, 2, null);
+        request.setPaymentMethod("PAYZY"); request.setExpectedTotal(new BigDecimal("14000.00"));
+        Order order = service.createPayzyDirectOrder(request, email, null, null, false);
+        assertTrue(order.getInventoryReserved());
+        assertEquals(98, product.getStockQuantity());
+        verify(products).save(product);
+    }
+
+    @ParameterizedTest @ValueSource(strings = {"13600.00", "14400.00"})
+    void cartRejectsSubmittedTotalsThatOmitOrDuplicateFreight(String submitted) {
+        Product product = product(1, "13600.00");
+        when(products.findByIdForUpdate(1L)).thenReturn(Optional.of(product));
+        when(carts.getCart(email)).thenReturn(cart(product, 1));
+        assertThrows(RuntimeException.class, () -> service.createOrder(email, "Test address", null,
+                new BigDecimal(submitted), null, null));
+        assertEquals(100, product.getStockQuantity());
+        verify(orders, never()).saveAndFlush(any());
+        verify(products, never()).save(any());
+    }
+
+    @ParameterizedTest @ValueSource(strings = {"13600.00", "14400.00"})
+    void buyNowRejectsSubmittedTotalsThatOmitOrDuplicateFreight(String submitted) {
+        Product product = product(1, "13600.00");
+        when(products.findByIdForUpdate(1L)).thenReturn(Optional.of(product));
+        DirectOrderRequestDTO request = direct(product, 1, null);
+        request.setExpectedTotal(new BigDecimal(submitted));
+        assertThrows(RuntimeException.class, () -> service.createDirectOrder(request, email));
+        assertEquals(100, product.getStockQuantity());
+        verify(orders, never()).saveAndFlush(any());
+        verify(products, never()).save(any());
     }
 
     @Test void multipleProductsAndQuantitiesShareOneDeliveryFee() {
