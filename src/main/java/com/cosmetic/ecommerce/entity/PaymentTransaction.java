@@ -3,6 +3,7 @@ package com.cosmetic.ecommerce.entity;
 import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 
 /** A distinct payment record; order fulfillment remains on Order. */
 @Entity
@@ -21,8 +22,8 @@ public class PaymentTransaction {
     @Column(name = "expected_amount", nullable = false, precision = 17, scale = 2) private BigDecimal expectedAmount;
     @Column(nullable = false, length = 3) private String currency = "LKR";
     @Column(name = "payment_status", nullable = false, length = 32) private String paymentStatus = "PENDING";
-    @Column(name = "created_at", nullable = false) private LocalDateTime createdAt = LocalDateTime.now();
-    @Column(name = "updated_at", nullable = false) private LocalDateTime updatedAt = LocalDateTime.now();
+    @Column(name = "created_at", nullable = false) private LocalDateTime createdAt = LocalDateTime.now(ZoneOffset.UTC);
+    @Column(name = "updated_at", nullable = false) private LocalDateTime updatedAt = LocalDateTime.now(ZoneOffset.UTC);
     @Column(name = "verified_at") private LocalDateTime verifiedAt;
     @Column(name = "verification_source", length = 32) private String verificationSource;
     @Column(name = "verification_result", length = 40) private String verificationResult;
@@ -45,7 +46,7 @@ public class PaymentTransaction {
     @OneToMany(mappedBy = "payment", cascade = CascadeType.ALL, orphanRemoval = true)
     private java.util.List<PaymentObservation> observations = new java.util.ArrayList<>();
 
-    @PreUpdate private void touch() { updatedAt = LocalDateTime.now(); }
+    @PreUpdate private void touch() { updatedAt = LocalDateTime.now(ZoneOffset.UTC); }
     public Long getId() { return id; }
     public Long getOrderId() { return orderId; }
     public void setOrderId(Long value) { orderId = value; }

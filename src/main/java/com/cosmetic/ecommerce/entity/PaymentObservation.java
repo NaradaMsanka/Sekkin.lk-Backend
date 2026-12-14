@@ -15,7 +15,7 @@ public class PaymentObservation {
     @Column(name = "provider_reference", nullable = false, length = 160) private String providerReference;
     @Column(name = "reported_amount", nullable = false, precision = 17, scale = 2) private BigDecimal reportedAmount;
     @Column(name = "provider_created_at") private OffsetDateTime providerCreatedAt;
-    @Column(name = "observed_at", nullable = false) private java.time.LocalDateTime observedAt = java.time.LocalDateTime.now();
+    @Column(name = "observed_at", nullable = false) private java.time.LocalDateTime observedAt = java.time.LocalDateTime.now(java.time.ZoneOffset.UTC);
     @Column(name = "issue", length = 100) private String issue;
     public Long getId() { return id; }
     public PaymentTransaction getPayment() { return payment; }

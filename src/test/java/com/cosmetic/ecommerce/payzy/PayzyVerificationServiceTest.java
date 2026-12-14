@@ -197,9 +197,17 @@ class PayzyVerificationServiceTest {
         assertTrue(service.verifyOrder(17L, false));
         assertEquals("PENDING", attempt.getPaymentStatus());
         assertFalse(service.verifyOrder(17L, false));
-        attempt.setLastCheckedAt(java.time.LocalDateTime.now().minusSeconds(6));
+        attempt.setLastCheckedAt(java.time.LocalDateTime.now(java.time.ZoneOffset.UTC).minusSeconds(6));
         assertTrue(service.verifyOrder(17L, false));
         assertEquals("PAID", attempt.getPaymentStatus());
         assertEquals("PZY-DELAYED", attempt.getProviderTransactionId());
+    }
+
+    @Test void futureSkewedLastCheckedAtDoesNotBlockVerification() {
+        attempt.setLastCheckedAt(java.time.LocalDateTime.now(java.time.ZoneOffset.UTC).plusHours(5).plusMinutes(30));
+        when(gateway.lookup("SK-test-reference", "off")).thenReturn(List.of(paid("PZY-SKEW", "14000.00")));
+        assertTrue(service.verifyOrder(17L, false));
+        assertEquals("PAID", attempt.getPaymentStatus());
+        assertEquals("PZY-SKEW", attempt.getProviderTransactionId());
     }
 }

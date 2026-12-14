@@ -6,6 +6,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 
 /** Bounded, restart-safe polling; the persisted due time and lock deduplicate concurrent triggers. */
 @Configuration
@@ -20,7 +21,7 @@ public class PayzyReconciler {
     @Scheduled(fixedDelayString = "${app.payzy.reconcile-interval-ms:60000}")
     public void reconcile() {
         if (!properties.isReconciliationEnabled()) return;
-        for (var p : payments.findDue(LocalDateTime.now(), PageRequest.of(0, 20))) {
+        for (var p : payments.findDue(LocalDateTime.now(ZoneOffset.UTC), PageRequest.of(0, 20))) {
             try { service.verifyOrder(p.getOrderId(), false); }
             catch (RuntimeException ignored) { /* Persisted due time permits retry; no provider data in logs. */ }
         }

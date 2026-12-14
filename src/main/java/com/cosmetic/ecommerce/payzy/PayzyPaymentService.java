@@ -19,6 +19,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -92,7 +93,7 @@ public class PayzyPaymentService {
         p.setShopId(properties.getShopId()); p.setTestMode(properties.getTestMode());
         p.setSignedFieldsJson(signed.json()); p.setSignedCanonical(signed.canonical());
         p.setRequestSignature(signed.signature()); p.setCartCheckout(cartCheckout);
-        p.setCheckoutState("INITIATING"); p.setNextCheckAt(LocalDateTime.now().plusMinutes(1));
+        p.setCheckoutState("INITIATING"); p.setNextCheckAt(utcNow().plusMinutes(1));
         payments.saveAndFlush(p);
     }
 
@@ -155,9 +156,11 @@ public class PayzyPaymentService {
         String reference = database.execute(tx -> {
             PaymentTransaction p = payments.findByOrderIdForUpdate(orderId).orElse(null);
             if (p == null) return null;
-            LocalDateTime now = LocalDateTime.now();
+            LocalDateTime now = utcNow();
             long cooldownSeconds = "PAID".equals(p.getPaymentStatus()) ? (admin ? 10 : 30) : 5;
-            if (p.getLastCheckedAt() != null && p.getLastCheckedAt().isAfter(now.minusSeconds(cooldownSeconds))) return null;
+            if (p.getLastCheckedAt() != null
+                    && !p.getLastCheckedAt().isAfter(now.plusSeconds(60))
+                    && p.getLastCheckedAt().isAfter(now.minusSeconds(cooldownSeconds))) return null;
             p.setLastCheckedAt(now); p.setCheckCount(p.getCheckCount() + 1);
             p.setNextCheckAt(nextCheck(now, p.getCheckCount(), p.getCreatedAt()));
             payments.save(p); return p.getPaymentReference();
@@ -199,7 +202,7 @@ public class PayzyPaymentService {
                 for (OrderItem item : order.getOrderItems())
                     quantities.merge(item.getProduct().getId(), item.getQuantity(), Integer::sum);
                 carts.removePurchasedQuantities(order.getUser().getEmail(), quantities);
-                p.setCartClearedAt(LocalDateTime.now());
+                p.setCartClearedAt(utcNow());
                 if ("CART_CLEANUP_FAILED".equals(p.getVerificationIssue())) p.setVerificationIssue(null);
                 payments.save(p);
             });
@@ -208,7 +211,7 @@ public class PayzyPaymentService {
                 PaymentTransaction p = payments.findByOrderIdForUpdate(orderId).orElseThrow();
                 if ("PAID".equals(p.getPaymentStatus()) && p.isCartCheckout() && p.getCartClearedAt() == null) {
                     if (p.getVerificationIssue() == null) p.setVerificationIssue("CART_CLEANUP_FAILED");
-                    p.setNextCheckAt(LocalDateTime.now().plusMinutes(5));
+                    p.setNextCheckAt(utcNow().plusMinutes(5));
                     payments.save(p);
                 }
             });
@@ -261,7 +264,7 @@ public class PayzyPaymentService {
                 payments.save(p); return;
             }
             p.setVerificationResult("NO_SUCCESS");
-            if (p.getCreatedAt() != null && p.getCreatedAt().isBefore(LocalDateTime.now().minusDays(7))
+            if (p.getCreatedAt() != null && p.getCreatedAt().isBefore(utcNow().minusDays(7))
                     && !"PAID".equals(p.getPaymentStatus())) {
                 review(order, p, "RECONCILIATION_WINDOW_ENDED"); return;
             }
@@ -280,14 +283,14 @@ public class PayzyPaymentService {
             review(order, p, issue == null ? "PROVIDER_RECORD_REVIEW" : issue); return;
         }
         if (!"PAID".equals(p.getPaymentStatus())) {
-            p.setPaymentStatus("PAID"); p.setVerifiedAt(LocalDateTime.now());
+            p.setPaymentStatus("PAID"); p.setVerifiedAt(utcNow());
             p.setVerificationSource("STATUS_API"); p.setVerificationResult("AUTHENTICATED_SUCCESS");
             p.setProviderTransactionId(firstValid.providerReference()); p.setReportedAmount(firstValid.reportedAmount());
             order.setPaymentStatus("PAID");
         }
         if (successfulReferences.size() > 1) p.setVerificationIssue("MULTIPLE_SUCCESSES");
         else if (!"MULTIPLE_SUCCESSES".equals(p.getVerificationIssue())) p.setVerificationIssue(null);
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = utcNow();
         p.setNextCheckAt(p.getCreatedAt() != null && p.getCreatedAt().isBefore(now.minusDays(7))
                 ? null : now.plusHours(6));
         payments.save(p); orderRepository.save(order);
@@ -301,6 +304,8 @@ public class PayzyPaymentService {
         }
         payments.save(p); orderRepository.save(order);
     }
+    private static LocalDateTime utcNow() { return LocalDateTime.now(ZoneOffset.UTC); }
+
     private LocalDateTime nextCheck(LocalDateTime now, int count, LocalDateTime created) {
         if (created != null && created.isBefore(now.minusDays(7))) return null;
         return now.plusMinutes(Math.min(60, Math.max(1, 1L << Math.min(6, count))));
