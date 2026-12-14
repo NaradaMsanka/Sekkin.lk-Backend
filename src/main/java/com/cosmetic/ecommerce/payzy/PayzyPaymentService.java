@@ -89,7 +89,7 @@ public class PayzyPaymentService {
         var signed = adapter.prepare(order, amounts, reference, city, state, properties);
         PaymentTransaction p = new PaymentTransaction();
         p.setOrderId(order.getId()); p.setPaymentReference(reference);
-        p.setExpectedAmount(amounts.customerTotal()); p.setXAmount(amounts.customerTotal()); p.setXFreight(amounts.xFreight());
+        p.setExpectedAmount(amounts.customerTotal()); p.setXAmount(amounts.xAmount()); p.setXFreight(amounts.xFreight());
         p.setShopId(properties.getShopId()); p.setTestMode(properties.getTestMode());
         p.setSignedFieldsJson(signed.json()); p.setSignedCanonical(signed.canonical());
         p.setRequestSignature(signed.signature()); p.setCartCheckout(cartCheckout);

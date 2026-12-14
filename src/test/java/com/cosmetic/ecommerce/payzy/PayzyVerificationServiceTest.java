@@ -50,7 +50,7 @@ class PayzyVerificationServiceTest {
         ReflectionTestUtils.setField(attempt, "id", 11L);
         attempt.setOrderId(17L); attempt.setPaymentReference("SK-test-reference");
         attempt.setExpectedAmount(new BigDecimal("14000.00"));
-        attempt.setXAmount(new BigDecimal("14000.00")); attempt.setXFreight(new BigDecimal("400.00"));
+        attempt.setXAmount(new BigDecimal("13600.00")); attempt.setXFreight(new BigDecimal("400.00"));
         attempt.setTestMode("off");
         when(payments.findByOrderIdForUpdate(17L)).thenReturn(Optional.of(attempt));
         when(payments.findByOrderId(17L)).thenReturn(Optional.of(attempt));
