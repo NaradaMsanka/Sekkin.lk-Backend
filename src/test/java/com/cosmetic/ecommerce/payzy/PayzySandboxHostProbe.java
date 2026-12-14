@@ -24,7 +24,8 @@ import static org.mockito.Mockito.when;
  * It creates a checkout session, never visits the returned URL or submits payment details.
  */
 class PayzySandboxHostProbe {
-    private static final String TEST_ENDPOINT = "https://api.payzypay.xyz/checkout/custom-checkout";
+    private static final String SANDBOX_ENDPOINT = "https://api.payzypay.xyz/checkout/custom-checkout";
+    private static final String MERCHANT_ENDPOINT = "https://api.payzy.lk/checkout/custom-checkout";
 
     @Test
     void observeHostedCheckoutHostnameOnly() {
@@ -34,8 +35,9 @@ class PayzySandboxHostProbe {
             fail("PAYZY_TEST_MODE must be on for the sandbox probe");
         if ("true".equalsIgnoreCase(System.getenv("PAYZY_ENABLED")))
             fail("PAYZY_ENABLED must remain false while discovering the hosted hostname");
-        if (!TEST_ENDPOINT.equals(System.getenv("PAYZY_CHECKOUT_URL")))
-            fail("PAYZY_CHECKOUT_URL must be the exact sandbox checkout endpoint");
+        String endpoint = System.getenv("PAYZY_CHECKOUT_URL");
+        if (!SANDBOX_ENDPOINT.equals(endpoint) && !MERCHANT_ENDPOINT.equals(endpoint))
+            fail("PAYZY_CHECKOUT_URL must be an approved Payzy checkout endpoint");
 
         String shopId = requiredEnv("PAYZY_SHOP_ID");
         String secret = requiredEnv("PAYZY_SHOP_SECRET");
@@ -77,7 +79,7 @@ class PayzySandboxHostProbe {
 
         HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(4))
                 .followRedirects(HttpClient.Redirect.NEVER).build();
-        HttpRequest request = HttpRequest.newBuilder(URI.create(TEST_ENDPOINT))
+        HttpRequest request = HttpRequest.newBuilder(URI.create(endpoint))
                 .timeout(Duration.ofSeconds(12))
                 .header("Content-Type", "application/json")
                 .header("Accept", "application/json")
@@ -87,7 +89,7 @@ class PayzySandboxHostProbe {
         try {
             HttpResponse<String> response = client.send(request,
                     HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-            if (response.statusCode() != 200)
+            if (response.statusCode() != 200 && response.statusCode() != 201)
                 fail("Sandbox checkout returned HTTP " + response.statusCode()
                         + "; ask Payzy to verify the request contract");
             if (response.body() == null || response.body().length() > 262144)
@@ -99,8 +101,8 @@ class PayzySandboxHostProbe {
             if (urlNode == null || !urlNode.isTextual())
                 fail("Sandbox checkout response has no supported URL field");
             URI hosted = URI.create(urlNode.asText());
-            if (!PayzyProperties.safeHttps(hosted))
-                fail("Sandbox checkout returned an unsafe URL");
+            if (!PayzyProperties.safeHttps(hosted) || PayzyGatewayClient.isErrorCheckoutPath(hosted.getPath()))
+                fail("Sandbox checkout returned an unsafe or error URL");
             System.out.println("OBSERVED_PAYZY_SANDBOX_CHECKOUT_HOST="
                     + hosted.getHost().toLowerCase(Locale.ROOT));
         } catch (InterruptedException interrupted) {

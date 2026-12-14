@@ -33,6 +33,13 @@ class PayzyConfigurationTest {
         assertFalse(p.permitsCheckoutUrl(URI.create("https://checkout.payzypay.xyz.evil.test/one")));
         ReflectionTestUtils.setField(p, "statusTestBaseUrl", "https://api.payzy.lk");
         assertFalse(p.isConfiguredForInitiation());
+        ReflectionTestUtils.setField(p, "checkoutUrl", "https://api.payzy.lk/checkout/custom-checkout");
+        ReflectionTestUtils.setField(p, "checkoutAllowedHosts", "app.payzy.lk");
+        assertTrue(p.isConfiguredForInitiation());
+        assertTrue(p.permitsCheckoutUrl(URI.create("https://app.payzy.lk/fromwordpress/m19pudp")));
+        ReflectionTestUtils.setField(p, "checkoutUrl", "https://untrusted.example/checkout/custom-checkout");
+        ReflectionTestUtils.setField(p, "statusTestBaseUrl", "https://untrusted.example");
+        assertFalse(p.isConfiguredForInitiation());
     }
 
     @Test void liveRequiresExplicitProviderConfirmationAndExactAmountBasis() {

@@ -58,7 +58,9 @@ public class PayzyProperties {
                     || !"/payment/payzy/return".equals(browser.getPath())
                     || !"".equals(status.getPath()) && !"/".equals(status.getPath())) return false;
             return "on".equals(testMode)
-                    ? "api.payzypay.xyz".equalsIgnoreCase(checkout.getHost()) && "api.payzypay.xyz".equalsIgnoreCase(status.getHost())
+                    ? ("api.payzypay.xyz".equalsIgnoreCase(checkout.getHost())
+                        || "api.payzy.lk".equalsIgnoreCase(checkout.getHost()))
+                        && checkout.getHost().equalsIgnoreCase(status.getHost())
                     : !"api.payzypay.xyz".equalsIgnoreCase(checkout.getHost())
                         && "api.payzy.lk".equalsIgnoreCase(status.getHost());
         } catch (RuntimeException invalid) { return false; }

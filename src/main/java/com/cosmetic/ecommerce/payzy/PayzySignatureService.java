@@ -25,7 +25,8 @@ public final class PayzySignatureService {
         return FIELD_ORDER.stream().map(name -> {
             String value = fields.get(name);
             if (value == null) throw new IllegalArgumentException("Missing signed field: " + name);
-            return name + "=" + value;
+            // Payzy's Custom Web verifier omits '=' after x_version (matches JS/Python/PHP in payzy.lk/dev-doc).
+            return "x_version".equals(name) ? name + value : name + "=" + value;
         }).collect(java.util.stream.Collectors.joining(","));
     }
 

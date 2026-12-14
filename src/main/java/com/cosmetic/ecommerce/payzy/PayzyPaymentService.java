@@ -5,6 +5,8 @@ import com.cosmetic.ecommerce.dto.DirectOrderRequestDTO;
 import com.cosmetic.ecommerce.entity.*;
 import com.cosmetic.ecommerce.repository.*;
 import com.cosmetic.ecommerce.service.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
@@ -23,6 +25,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /** One durable attempt per order. Provider requests are outside database transactions. */
 @Service
 public class PayzyPaymentService {
+    private static final Logger log = LoggerFactory.getLogger(PayzyPaymentService.class);
     private final PayzyProperties properties;
     private final OrderService orders;
     private final OrderPlacementService placement;
@@ -109,6 +112,7 @@ public class PayzyPaymentService {
             });
             return new CheckoutStart(orderId, p.getPaymentReference(), url, p.getPaymentStatus());
         } catch (PayzyGatewayClient.GatewayException failed) {
+            log.warn("Payzy checkout initiation failed for order {}: {}", orderId, failed.getMessage());
             // A timeout may mean the provider accepted the request. Never POST the same reference again.
             database.executeWithoutResult(tx -> {
                 Order order = orderRepository.findByIdForUpdate(orderId).orElseThrow();
@@ -163,6 +167,7 @@ public class PayzyPaymentService {
             var records = gateway.lookup(reference, snapshot.getTestMode());
             database.executeWithoutResult(tx -> applyStatus(orderId, records));
         } catch (PayzyGatewayClient.GatewayException failed) {
+            log.warn("Payzy status verification failed for order {}: {}", orderId, failed.getMessage());
             database.executeWithoutResult(tx -> {
                 PaymentTransaction p = payments.findByOrderIdForUpdate(orderId).orElseThrow();
                 if (!"PAID".equals(p.getPaymentStatus())) {

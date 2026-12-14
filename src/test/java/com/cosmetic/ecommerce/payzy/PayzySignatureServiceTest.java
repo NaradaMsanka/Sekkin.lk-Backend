@@ -29,10 +29,13 @@ class PayzySignatureServiceTest {
         PayzySignatureService.FIELD_ORDER.forEach(name -> fields.put(name, ""));
         fields.put("x_amount", "1234.00");
         fields.put("x_first_name", "\u0dc3\u0db8\u0db1\u0dca, A");
+        fields.put("x_platform", "custom");
+        fields.put("x_version", "1.0");
         fields.put("signed_field_names", String.join(",", PayzySignatureService.FIELD_ORDER));
         String canonical = PayzySignatureService.canonical(fields);
         assertTrue(canonical.startsWith("x_test_mode=,x_shopid=,x_amount=1234.00,x_order_id="));
         assertTrue(canonical.contains("x_first_name=\u0dc3\u0db8\u0db1\u0dca, A,x_last_name="));
+        assertTrue(canonical.contains(",x_platform=custom,x_version1.0,signed_field_names="));
         assertEquals("signed_field_names=" + String.join(",", PayzySignatureService.FIELD_ORDER),
                 canonical.substring(canonical.lastIndexOf("signed_field_names=")));
         assertNotEquals(PayzySignatureService.sign(canonical, "secret"),

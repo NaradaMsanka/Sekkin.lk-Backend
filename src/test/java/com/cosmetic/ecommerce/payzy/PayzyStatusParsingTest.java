@@ -27,6 +27,7 @@ class PayzyStatusParsingTest {
         assertEquals(new BigDecimal("14000.00"), records.get(1).reportedAmount());
         assertFalse(records.get(2).paid());
         assertTrue(PayzyGatewayClient.parseStatus(json("[]")).isEmpty());
+        assertTrue(PayzyGatewayClient.parseStatus(json("{\"message\":\"Order not found\"}")).isEmpty());
     }
 
     @Test void parsesTheFiveAttemptsInTheSuppliedPayzyPdf() throws Exception {

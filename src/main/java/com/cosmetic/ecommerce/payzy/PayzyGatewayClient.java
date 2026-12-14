@@ -42,7 +42,10 @@ public class PayzyGatewayClient {
                 .header("Content-Type", "application/json").header("Accept", "application/json")
                 .header("Cache-Control", "no-store")
                 .POST(HttpRequest.BodyPublishers.ofString(requestJson)).build();
-        JsonNode body = response(request);
+        return extractCheckoutUrl(response(request, true));
+    }
+
+    URI extractCheckoutUrl(JsonNode body) {
         JsonNode direct = body.get("url");
         JsonNode nested = body.path("data").get("url");
         JsonNode urlNode = nested != null && nested.isTextual() ? nested : direct;
@@ -50,8 +53,26 @@ public class PayzyGatewayClient {
         URI url;
         try { url = URI.create(urlNode.asText()); }
         catch (IllegalArgumentException invalid) { throw new GatewayException("Payzy checkout URL is malformed"); }
-        if (!properties.permitsCheckoutUrl(url)) throw new GatewayException("Payzy checkout URL host is not approved");
+        if (!properties.permitsCheckoutUrl(url))
+            throw new GatewayException("Payzy checkout URL host is not approved (" + url.getHost() + ")");
+        if (isErrorCheckoutPath(url.getPath()))
+            throw new GatewayException("Payzy checkout returned an error redirect (" + url.getPath() + ")");
         return url;
+    }
+
+    static boolean isErrorCheckoutPath(String path) {
+        return path != null && path.matches(".*/e\\d{1,2}/?");
+    }
+
+    static boolean isExpectedStatusHost(String host, String storedTestMode) {
+        if ("off".equals(storedTestMode)) return "api.payzy.lk".equalsIgnoreCase(host);
+        if ("on".equals(storedTestMode))
+            return "api.payzypay.xyz".equalsIgnoreCase(host) || "api.payzy.lk".equalsIgnoreCase(host);
+        return false;
+    }
+
+    static boolean isAllowedStatus(int status, boolean allowCreated) {
+        return status == 200 || (allowCreated && status == 201);
     }
 
     public List<StatusRecord> lookup(String reference, String storedTestMode) {
@@ -61,8 +82,7 @@ public class PayzyGatewayClient {
         URI origin;
         try { base = properties.statusBaseFor(storedTestMode); origin = URI.create(base); }
         catch (RuntimeException invalid) { throw new GatewayException("Payzy status origin is invalid"); }
-        String expectedHost = "on".equals(storedTestMode) ? "api.payzypay.xyz" : "api.payzy.lk";
-        if (!PayzyProperties.safeHttps(origin) || !expectedHost.equalsIgnoreCase(origin.getHost())
+        if (!PayzyProperties.safeHttps(origin) || !isExpectedStatusHost(origin.getHost(), storedTestMode)
                 || origin.getRawQuery() != null || !("".equals(origin.getPath()) || "/".equals(origin.getPath())))
             throw new GatewayException("Payzy status origin does not match stored environment");
         URI endpoint = URI.create(origin.toASCIIString().replaceAll("/$", "")
@@ -70,10 +90,14 @@ public class PayzyGatewayClient {
         HttpRequest request = HttpRequest.newBuilder(endpoint).timeout(Duration.ofSeconds(8))
                 .header("Accept", "application/json").header("Cache-Control", "no-store")
                 .GET().build();
-        return parseStatus(response(request));
+        return parseStatus(response(request, false));
     }
 
     public static List<StatusRecord> parseStatus(JsonNode body) {
+        if (body != null && body.isObject() && body.size() == 1
+                && "Order not found".equalsIgnoreCase(body.path("message").asText(null))) {
+            return List.of();
+        }
         if (body == null || !body.isArray() || body.size() > 200)
             throw new GatewayException("Payzy status response is not an array of bounded size");
         List<StatusRecord> records = new ArrayList<>();
@@ -104,10 +128,11 @@ public class PayzyGatewayClient {
         return List.copyOf(records);
     }
 
-    private JsonNode response(HttpRequest request) {
+    private JsonNode response(HttpRequest request, boolean allowCreated) {
         try {
             HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() != 200) throw new GatewayException("Payzy returned HTTP " + response.statusCode());
+            if (!isAllowedStatus(response.statusCode(), allowCreated))
+                throw new GatewayException("Payzy returned HTTP " + response.statusCode());
             if (response.body().length() > 262144) throw new GatewayException("Payzy response is too large");
             JsonNode parsed = mapper.readTree(response.body());
             if (parsed == null) throw new GatewayException("Payzy response is empty");
