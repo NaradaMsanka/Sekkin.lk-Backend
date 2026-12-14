@@ -13,7 +13,9 @@ public record PayzyAmounts(BigDecimal xAmount, BigDecimal xFreight, BigDecimal c
         xAmount = exactCents(xAmount, "Merchandise amount");
         xFreight = exactCents(xFreight, "Freight amount");
         customerTotal = exactCents(customerTotal, "Customer total");
-        if (xAmount.signum() < 0 || xFreight.compareTo(OrderPricing.DELIVERY_CHARGE) != 0
+        boolean validFreight = xFreight.compareTo(OrderPricing.DELIVERY_CHARGE) == 0
+                || xFreight.compareTo(OrderPricing.ZERO_DELIVERY_CHARGE) == 0;
+        if (xAmount.signum() < 0 || !validFreight
                 || xAmount.add(xFreight).compareTo(customerTotal) != 0)
             throw new IllegalArgumentException("Payzy amount, freight and order total do not match");
     }
@@ -45,6 +47,7 @@ public record PayzyAmounts(BigDecimal xAmount, BigDecimal xFreight, BigDecimal c
 
     public String xAmountWire() { return xAmount.toPlainString(); }
     public String xFreightWire() { return xFreight.toPlainString(); }
+    public String customerTotalWire() { return customerTotal.toPlainString(); }
 
     private static BigDecimal money(Double value, String field) {
         if (value == null || !Double.isFinite(value)) throw new IllegalArgumentException(field + " is invalid");

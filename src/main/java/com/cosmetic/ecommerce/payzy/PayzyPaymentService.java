@@ -88,7 +88,7 @@ public class PayzyPaymentService {
         var signed = adapter.prepare(order, amounts, reference, city, state, properties);
         PaymentTransaction p = new PaymentTransaction();
         p.setOrderId(order.getId()); p.setPaymentReference(reference);
-        p.setExpectedAmount(amounts.customerTotal()); p.setXAmount(amounts.xAmount()); p.setXFreight(amounts.xFreight());
+        p.setExpectedAmount(amounts.customerTotal()); p.setXAmount(amounts.customerTotal()); p.setXFreight(amounts.xFreight());
         p.setShopId(properties.getShopId()); p.setTestMode(properties.getTestMode());
         p.setSignedFieldsJson(signed.json()); p.setSignedCanonical(signed.canonical());
         p.setRequestSignature(signed.signature()); p.setCartCheckout(cartCheckout);
@@ -156,7 +156,8 @@ public class PayzyPaymentService {
             PaymentTransaction p = payments.findByOrderIdForUpdate(orderId).orElse(null);
             if (p == null) return null;
             LocalDateTime now = LocalDateTime.now();
-            if (p.getLastCheckedAt() != null && p.getLastCheckedAt().isAfter(now.minusSeconds(admin ? 10 : 30))) return null;
+            long cooldownSeconds = "PAID".equals(p.getPaymentStatus()) ? (admin ? 10 : 30) : 5;
+            if (p.getLastCheckedAt() != null && p.getLastCheckedAt().isAfter(now.minusSeconds(cooldownSeconds))) return null;
             p.setLastCheckedAt(now); p.setCheckCount(p.getCheckCount() + 1);
             p.setNextCheckAt(nextCheck(now, p.getCheckCount(), p.getCreatedAt()));
             payments.save(p); return p.getPaymentReference();
@@ -222,8 +223,10 @@ public class PayzyPaymentService {
         }
         try {
             PayzyAmounts stored = PayzyAmounts.fromStoredOrder(order);
+            boolean validXAmount = stored.customerTotal().compareTo(p.getXAmount()) == 0
+                    || stored.xAmount().compareTo(p.getXAmount()) == 0;
             if (stored.customerTotal().compareTo(p.getExpectedAmount()) != 0
-                    || stored.xAmount().compareTo(p.getXAmount()) != 0
+                    || !validXAmount
                     || stored.xFreight().compareTo(p.getXFreight()) != 0) {
                 review(order, p, "LOCAL_SNAPSHOT_MISMATCH"); return;
             }

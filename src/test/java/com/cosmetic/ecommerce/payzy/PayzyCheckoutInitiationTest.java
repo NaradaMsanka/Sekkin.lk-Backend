@@ -86,7 +86,7 @@ class PayzyCheckoutInitiationTest {
         assertEquals("CHECKOUT_RESULT_UNKNOWN", stored.get().getVerificationIssue());
         assertNotNull(stored.get().getSignedFieldsJson());
         assertEquals("14000.00", stored.get().getExpectedAmount().toPlainString());
-        assertEquals("13600.00", stored.get().getXAmount().toPlainString());
+        assertEquals("14000.00", stored.get().getXAmount().toPlainString());
         assertEquals("400.00", stored.get().getXFreight().toPlainString());
         var second = service.checkoutDirect(key, request, "buyer@example.test");
         assertEquals(first.paymentReference(), second.paymentReference());

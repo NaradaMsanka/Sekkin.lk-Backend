@@ -34,7 +34,7 @@ class PayzyCheckoutAdapterTest {
                 new BigDecimal("400.00"), new BigDecimal("14000.00")),
                 "SK-synthetic-reference", "Colombo", "Western", properties());
         var json = new ObjectMapper().readTree(request.json());
-        assertEquals("13600.00", json.path("x_amount").asText());
+        assertEquals("14000.00", json.path("x_amount").asText());
         assertEquals("400.00", json.path("x_freight").asText());
         assertEquals("SK-synthetic-reference", json.path("x_order_id").asText());
         assertEquals("Fixture", json.path("x_first_name").asText());

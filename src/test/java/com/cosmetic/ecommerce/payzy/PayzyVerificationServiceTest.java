@@ -50,7 +50,7 @@ class PayzyVerificationServiceTest {
         ReflectionTestUtils.setField(attempt, "id", 11L);
         attempt.setOrderId(17L); attempt.setPaymentReference("SK-test-reference");
         attempt.setExpectedAmount(new BigDecimal("14000.00"));
-        attempt.setXAmount(new BigDecimal("13600.00")); attempt.setXFreight(new BigDecimal("400.00"));
+        attempt.setXAmount(new BigDecimal("14000.00")); attempt.setXFreight(new BigDecimal("400.00"));
         attempt.setTestMode("off");
         when(payments.findByOrderIdForUpdate(17L)).thenReturn(Optional.of(attempt));
         when(payments.findByOrderId(17L)).thenReturn(Optional.of(attempt));
@@ -179,5 +179,27 @@ class PayzyVerificationServiceTest {
         assertNull(attempt.getVerificationIssue());
         assertFalse(service.verifyOrder(17L, false));
         verify(carts, times(2)).removePurchasedQuantities(eq("buyer@example.test"), anyMap());
+    }
+
+    @Test void legacyMerchandiseXAmountSnapshotStillRejectsUnderchargedPaymentAsAmountMismatch() {
+        attempt.setXAmount(new BigDecimal("13600.00"));
+        when(gateway.lookup("SK-test-reference", "off")).thenReturn(List.of(paid("PZY-OLD", "13600.00")));
+        assertTrue(service.verifyOrder(17L, false));
+        assertEquals("REVIEW", attempt.getPaymentStatus());
+        assertEquals("AMOUNT_MISMATCH", attempt.getVerificationIssue());
+        assertNull(attempt.getVerifiedAt());
+    }
+
+    @Test void unpaidAttemptCanReverifyAfterShortReturnCooldown() {
+        when(gateway.lookup("SK-test-reference", "off"))
+                .thenReturn(List.of())
+                .thenReturn(List.of(paid("PZY-DELAYED", "14000.00")));
+        assertTrue(service.verifyOrder(17L, false));
+        assertEquals("PENDING", attempt.getPaymentStatus());
+        assertFalse(service.verifyOrder(17L, false));
+        attempt.setLastCheckedAt(java.time.LocalDateTime.now().minusSeconds(6));
+        assertTrue(service.verifyOrder(17L, false));
+        assertEquals("PAID", attempt.getPaymentStatus());
+        assertEquals("PZY-DELAYED", attempt.getProviderTransactionId());
     }
 }

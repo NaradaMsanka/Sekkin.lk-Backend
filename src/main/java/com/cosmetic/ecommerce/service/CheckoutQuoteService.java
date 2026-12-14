@@ -2,6 +2,8 @@ package com.cosmetic.ecommerce.service;
 
 import com.cosmetic.ecommerce.dto.CartOrderRequestDTO.CartLine;
 import com.cosmetic.ecommerce.repository.ProductRepository;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.http.HttpStatus;
@@ -12,7 +14,18 @@ import java.util.*;
 public class CheckoutQuoteService {
     private final ProductRepository products;
     private final PromotionService promotions;
-    public CheckoutQuoteService(ProductRepository products, PromotionService promotions) { this.products = products; this.promotions = promotions; }
+    private final StoreSettingsService storeSettings;
+
+    @Autowired
+    public CheckoutQuoteService(ProductRepository products, PromotionService promotions,
+                                ObjectProvider<StoreSettingsService> storeSettings) {
+        this.products = products; this.promotions = promotions;
+        this.storeSettings = storeSettings == null ? null : storeSettings.getIfAvailable();
+    }
+
+    public CheckoutQuoteService(ProductRepository products, PromotionService promotions) {
+        this(products, promotions, null);
+    }
     @Transactional
     public OrderPricing.Totals quote(List<CartLine> items, String code) {
         Map<Long, Long> quantities = new LinkedHashMap<>();
@@ -26,7 +39,8 @@ public class CheckoutQuoteService {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Not enough stock for product: " + product.getName());
             lines.add(new OrderPricing.Line(product, (int) quantity));
         }
-        try { return OrderPricing.calculate(lines, promotions.resolve(code)); }
+        boolean deliveryFeeEnabled = storeSettings == null || storeSettings.isDeliveryFeeEnabled();
+        try { return OrderPricing.calculate(lines, promotions.resolve(code), deliveryFeeEnabled); }
         catch (IllegalArgumentException invalid) { throw new ResponseStatusException(HttpStatus.BAD_REQUEST, invalid.getMessage()); }
     }
 }

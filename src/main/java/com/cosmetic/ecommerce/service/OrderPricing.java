@@ -9,6 +9,7 @@ import java.util.Set;
 /** Shared new-order pricing. Historical orders always use their stored amounts. */
 public final class OrderPricing {
     public static final BigDecimal DELIVERY_CHARGE = new BigDecimal("400.00");
+    public static final BigDecimal ZERO_DELIVERY_CHARGE = new BigDecimal("0.00");
     private OrderPricing() {}
 
     public record Line(Product product, Integer quantity) {}
@@ -30,6 +31,10 @@ public final class OrderPricing {
     }
 
     public static Totals calculate(List<Line> lines, PromotionRule promotion) {
+        return calculate(lines, promotion, true);
+    }
+
+    public static Totals calculate(List<Line> lines, PromotionRule promotion, boolean deliveryFeeEnabled) {
         if (lines == null || lines.isEmpty()) throw new IllegalArgumentException("Cannot place order. Cart is empty.");
         BigDecimal subtotal = BigDecimal.ZERO;
         BigDecimal productSavings = BigDecimal.ZERO;
@@ -53,8 +58,9 @@ public final class OrderPricing {
         }
         // Promotions affect selected merchandise only. Delivery is never discounted.
         BigDecimal merchandisePayable = money(subtotal.subtract(discount));
-        return new Totals(money(subtotal), money(productSavings), money(discount), DELIVERY_CHARGE,
-                merchandisePayable.add(DELIVERY_CHARGE), promotion == null ? null : promotion.code(), promotion == null ? null : promotion.percentage());
+        BigDecimal delivery = deliveryFeeEnabled ? DELIVERY_CHARGE : ZERO_DELIVERY_CHARGE;
+        return new Totals(money(subtotal), money(productSavings), money(discount), delivery,
+                merchandisePayable.add(delivery), promotion == null ? null : promotion.code(), promotion == null ? null : promotion.percentage());
     }
 
     private static BigDecimal money(BigDecimal value) { return value.setScale(2, RoundingMode.HALF_UP); }

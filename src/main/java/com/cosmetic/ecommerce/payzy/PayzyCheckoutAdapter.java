@@ -20,6 +20,7 @@ public class PayzyCheckoutAdapter {
 
     public SignedRequest prepare(Order order, PayzyAmounts amounts, String reference, String city, String state,
                                  PayzyProperties properties) {
+        if (amounts == null || amounts.customerTotal().signum() <= 0) throw bad("Payzy requires a positive order total");
         String[] names = required(order.getCustomerName(), "Full name", 160).split("\\s+", 2);
         if (names.length != 2 || names[1].isBlank()) throw bad("Payzy requires a first and last name");
         String address = required(order.getShippingAddress(), "Delivery address", 2000);
@@ -36,7 +37,8 @@ public class PayzyCheckoutAdapter {
         LinkedHashMap<String, String> fields = new LinkedHashMap<>();
         fields.put("x_test_mode", properties.getTestMode());
         fields.put("x_shopid", properties.getShopId());
-        fields.put("x_amount", amounts.xAmountWire());
+        // Live Payzy checkout bills only x_amount (does not add x_freight); send the full customer total.
+        fields.put("x_amount", amounts.customerTotalWire());
         fields.put("x_order_id", reference);
         fields.put("x_response_url", response);
         fields.put("x_first_name", names[0]);

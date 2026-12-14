@@ -3,6 +3,8 @@ package com.cosmetic.ecommerce.service;
 import com.cosmetic.ecommerce.dto.DirectOrderRequestDTO;
 import com.cosmetic.ecommerce.entity.*;
 import com.cosmetic.ecommerce.repository.*;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.http.HttpStatus;
@@ -21,10 +23,18 @@ public class OrderService {
     private final ProductRepository productRepository;
     private final UserRepository userRepository;
     private final PromotionService promotions;
+    private final StoreSettingsService storeSettings;
 
-    public OrderService(OrderRepository orders, CartService carts, ProductRepository products, UserRepository users, PromotionService promotions) {
+    @Autowired
+    public OrderService(OrderRepository orders, CartService carts, ProductRepository products, UserRepository users,
+                        PromotionService promotions, ObjectProvider<StoreSettingsService> storeSettings) {
         orderRepository = orders; cartService = carts; productRepository = products; userRepository = users;
         this.promotions = promotions;
+        this.storeSettings = storeSettings == null ? null : storeSettings.getIfAvailable();
+    }
+
+    public OrderService(OrderRepository orders, CartService carts, ProductRepository products, UserRepository users, PromotionService promotions) {
+        this(orders, carts, products, users, promotions, null);
     }
 
     @Transactional
@@ -171,7 +181,8 @@ public class OrderService {
 
     private OrderPricing.Totals priceAndValidateStock(List<OrderPricing.Line> lines, String coupon) {
         OrderPricing.Totals totals;
-        try { totals = OrderPricing.calculate(lines, PromotionService.normalize(coupon) == null ? null : promotions.resolve(coupon)); }
+        boolean deliveryFeeEnabled = storeSettings == null || storeSettings.isDeliveryFeeEnabled();
+        try { totals = OrderPricing.calculate(lines, PromotionService.normalize(coupon) == null ? null : promotions.resolve(coupon), deliveryFeeEnabled); }
         catch (IllegalArgumentException error) { throw bad(error.getMessage()); }
         // Preserve the existing monetary schema without silently losing cents on unsupported large values.
         for (BigDecimal amount : List.of(totals.subtotal(), totals.savings(), totals.couponDiscount(), totals.deliveryCharge(), totals.total())) storedMoney(amount);
