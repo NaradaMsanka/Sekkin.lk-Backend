@@ -70,6 +70,33 @@ class PayHereSignatureAndAdapterTest {
         assertFalse(fields.toString().contains("synthetic-secret"));
     }
 
+    @Test void adapterNormalizesMultilineAndLongAddressesForPayHereForm() {
+        PayHereProperties props = configuredProperties(true);
+        Order order = new Order();
+        order.setId(46L);
+        order.setCustomerName("Amaya");
+        order.setCustomerEmail("amaya@example.test");
+        order.setCustomerPhone("+94771234567");
+        order.setShippingAddress("No. 12, Flower Road\r\nApartment 4B\nColombo 07");
+
+        PayHerePayment payment = new PayHerePayment();
+        payment.setOrderId(46L);
+        payment.setMerchantOrderId("SKPH-test-46");
+        payment.setMerchantId("1211149");
+        payment.setExpectedAmount(new BigDecimal("1000.00"));
+        payment.setCurrency("LKR");
+
+        PayHereCheckoutAdapter adapter = new PayHereCheckoutAdapter();
+        Map<String, String> fields = adapter.buildFields(order, payment, "Colombo", props);
+        assertEquals("No. 12, Flower Road, Apartment 4B, Colombo 07", fields.get("address"));
+        assertEquals("Amaya", fields.get("first_name"));
+        assertEquals("Amaya", fields.get("last_name"));
+
+        order.setShippingAddress("A".repeat(400));
+        Map<String, String> longFields = adapter.buildFields(order, payment, "Colombo", props);
+        assertEquals(255, longFields.get("address").length());
+    }
+
     @Test void propertiesValidateHttpsAndSandboxVsLiveCheckoutUrls() {
         PayHereProperties sandbox = configuredProperties(true);
         assertTrue(sandbox.isConfiguredForInitiation());

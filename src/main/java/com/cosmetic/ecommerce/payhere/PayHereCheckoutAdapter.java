@@ -26,7 +26,7 @@ public class PayHereCheckoutAdapter {
         String email = required(order.getCustomerEmail(), "Email", 254);
         if (!email.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) throw bad("Valid email required for PayHere");
         String phone = required(order.getCustomerPhone(), "Phone", 40);
-        String address = required(order.getShippingAddress(), "Delivery address", 2000);
+        String address = sanitizeAddress(order.getShippingAddress());
         String resolvedCity = (city != null && !city.isBlank()) ? required(city, "City", 100) : extractCity(address);
 
         String amountFormatted = PayHereSignatureService.formatAmount(payment.getExpectedAmount());
@@ -66,6 +66,17 @@ public class PayHereCheckoutAdapter {
             }
         }
         return "Colombo";
+    }
+
+    private static String sanitizeAddress(String value) {
+        if (value == null || value.isBlank()) {
+            throw bad("Delivery address is required for PayHere");
+        }
+        String singleLine = value.replaceAll("[\\r\\n]+", ", ").replaceAll("\\s{2,}", " ").trim();
+        if (singleLine.isEmpty() || singleLine.chars().anyMatch(Character::isISOControl)) {
+            throw bad("Delivery address is required for PayHere");
+        }
+        return singleLine.length() <= 255 ? singleLine : singleLine.substring(0, 255).trim();
     }
 
     private static String required(String value, String label, int max) {
