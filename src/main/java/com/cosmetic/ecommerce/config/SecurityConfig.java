@@ -21,6 +21,7 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import jakarta.servlet.http.HttpServletResponse;
 import com.cosmetic.ecommerce.security.RequestThrottle;
+import com.cosmetic.ecommerce.payhere.PayHereProperties;
 import com.cosmetic.ecommerce.payzy.PayzyProperties;
 
 import java.util.List;
@@ -36,6 +37,9 @@ public class SecurityConfig {
     // Some narrow controller tests omit PayzyProperties; the safe fallback remains admin-only.
     @Autowired(required = false)
     private PayzyProperties payzyProperties;
+
+    @Autowired(required = false)
+    private PayHereProperties payHereProperties;
 
     @Value("${app.cors.allowed-origins:https://www.sekkin.lk,https://sekkin-lk-frontend.vercel.app,http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173}")
     private String allowedOrigins;
@@ -103,6 +107,19 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/store/delivery-fee").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/payments/payzy/availability").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/payments/payzy/return").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/payments/payhere/availability").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/payments/payhere/notify").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/payments/payhere/checkout/cart",
+                                "/api/payments/payhere/checkout/direct")
+                        .access((authentication, context) -> {
+                            var account = authentication.get();
+                            boolean signedIn = account != null && account.isAuthenticated()
+                                    && !(account instanceof AnonymousAuthenticationToken);
+                            boolean adminOnly = payHereProperties != null && payHereProperties.isAdminOnly();
+                            boolean admin = signedIn && account.getAuthorities().stream()
+                                    .anyMatch(authority -> "ADMIN".equals(authority.getAuthority()));
+                            return new AuthorizationDecision(signedIn && (!adminOnly || admin));
+                        })
                         .requestMatchers(HttpMethod.POST, "/api/payments/payzy/initiate",
                                 "/api/payments/payzy/checkout/cart", "/api/payments/payzy/checkout/direct")
                         .access((authentication, context) -> {

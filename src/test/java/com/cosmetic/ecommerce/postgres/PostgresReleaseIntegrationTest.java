@@ -72,6 +72,8 @@ class PostgresReleaseIntegrationTest {
             statement.execute(payzyMigration);
             String storeSettingsMigration = Files.readString(Path.of("docs/migrations/2026-12-14-store-settings.sql"));
             statement.execute(storeSettingsMigration); statement.execute(storeSettingsMigration);
+            String payhereMigration = Files.readString(Path.of("docs/migrations/2026-12-17-payhere-payments.sql"));
+            statement.execute(payhereMigration); statement.execute(payhereMigration);
         }
         properties.add("spring.datasource.url", () -> URL);
         properties.add("spring.datasource.username", () -> "sekkin_test");

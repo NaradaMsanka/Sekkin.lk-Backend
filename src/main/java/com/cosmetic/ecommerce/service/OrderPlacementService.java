@@ -25,50 +25,71 @@ public class OrderPlacementService {
     private final TransactionTemplate transactions;
     private final boolean checkoutEnabled;
     private final boolean sandboxPayzy;
+    private final boolean sandboxPayHere;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public OrderPlacementService(OrderService service, OrderRepository orders, UserRepository users, PlatformTransactionManager manager,
             @org.springframework.beans.factory.annotation.Value("${app.checkout.enabled:true}") boolean checkoutEnabled,
-            @org.springframework.beans.factory.annotation.Value("${app.payzy.test-mode:on}") String payzyTestMode) {
+            @org.springframework.beans.factory.annotation.Value("${app.payzy.test-mode:on}") String payzyTestMode,
+            @org.springframework.beans.factory.annotation.Value("${app.payhere.sandbox:true}") boolean sandboxPayHere) {
         this.service = service; this.orders = orders; this.users = users;
         this.checkoutEnabled = checkoutEnabled;
         this.sandboxPayzy = "on".equals(payzyTestMode);
+        this.sandboxPayHere = sandboxPayHere;
         transactions = new TransactionTemplate(manager);
         transactions.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
+    public OrderPlacementService(OrderService service, OrderRepository orders, UserRepository users, PlatformTransactionManager manager,
+            boolean checkoutEnabled, String payzyTestMode) {
+        this(service, orders, users, manager, checkoutEnabled, payzyTestMode, true);
+    }
+
     public Order placeDirect(String key, DirectOrderRequestDTO request, String email) {
-        return placeDirectForMethod(key, request, email, false, ignored -> {});
+        return placeDirectForMethod(key, request, email, "COD", ignored -> {});
     }
 
     public Order placeDirectPayzy(String key, DirectOrderRequestDTO request, String email, Consumer<Order> createPayment) {
-        return placeDirectForMethod(key, request, email, true, createPayment);
+        return placeDirectForMethod(key, request, email, "PAYZY", createPayment);
     }
 
-    private Order placeDirectForMethod(String key, DirectOrderRequestDTO request, String email, boolean payzy, Consumer<Order> createPayment) {
+    public Order placeDirectPayHere(String key, DirectOrderRequestDTO request, String email, Consumer<Order> createPayment) {
+        return placeDirectForMethod(key, request, email, "PAYHERE", createPayment);
+    }
+
+    private Order placeDirectForMethod(String key, DirectOrderRequestDTO request, String email, String expectedMethod, Consumer<Order> createPayment) {
         requireCheckoutEnabled();
-        if (!(payzy ? "PAYZY" : "COD").equals(normalize(request.getPaymentMethod())))
+        if (!expectedMethod.equals(normalize(request.getPaymentMethod())))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Payment method does not match this checkout route");
         requireExpectedTotal(request.getExpectedTotal());
         String actor = actor(email);
         String scope = hash(canonical("DIRECT", actor, validateKey(key)));
+        boolean payzy = "PAYZY".equals(expectedMethod);
+        boolean payhere = "PAYHERE".equals(expectedMethod);
         String intent = canonical(request.getProductId(), request.getQuantity(), request.getName(), request.getPhoneNumber(),
                 request.getAddress(), request.getPostalCode(), request.getEmail(), normalize(request.getPaymentMethod()),
                 normalize(request.getCouponCode()), request.getExpectedTotal().stripTrailingZeros().toPlainString(),
-                payzy ? request.getCity() : "", payzy ? request.getState() : "");
-        String fingerprint = hash(payzy ? intent + canonical(sandboxPayzy) : intent);
+                (payzy || payhere) ? request.getCity() : "", payzy ? request.getState() : "");
+        String fingerprint = hash(payzy ? intent + canonical(sandboxPayzy)
+                : payhere ? intent + canonical(sandboxPayHere) : intent);
         return place(scope, fingerprint, () -> payzy ? service.createPayzyDirectOrder(request, email, scope, fingerprint, sandboxPayzy)
+                : payhere ? service.createPayHereDirectOrder(request, email, scope, fingerprint, sandboxPayHere)
                 : service.createDirectOrder(request, email, scope, fingerprint), createPayment);
     }
 
     public Order placeCart(String key, CartOrderRequestDTO request, String email) {
-        return placeCartForMethod(key, request, email, false, ignored -> {});
+        return placeCartForMethod(key, request, email, "COD", ignored -> {});
     }
 
     public Order placeCartPayzy(String key, CartOrderRequestDTO request, String email, Consumer<Order> createPayment) {
-        return placeCartForMethod(key, request, email, true, createPayment);
+        return placeCartForMethod(key, request, email, "PAYZY", createPayment);
     }
 
-    private Order placeCartForMethod(String key, CartOrderRequestDTO request, String email, boolean payzy, Consumer<Order> createPayment) {
+    public Order placeCartPayHere(String key, CartOrderRequestDTO request, String email, Consumer<Order> createPayment) {
+        return placeCartForMethod(key, request, email, "PAYHERE", createPayment);
+    }
+
+    private Order placeCartForMethod(String key, CartOrderRequestDTO request, String email, String expectedMethod, Consumer<Order> createPayment) {
         requireCheckoutEnabled();
         requireExpectedTotal(request.getExpectedTotal());
         String actor = actor(email);
@@ -88,11 +109,17 @@ public class OrderPlacementService {
         // Preserve replay of older requests that did not include editable contact details.
         if (request.getCustomerName() != null || request.getCustomerEmail() != null || request.getPostalCode() != null)
             intent += canonical(request.getCustomerName(), request.getCustomerEmail(), request.getPostalCode());
-        String fingerprint = hash(payzy ? intent + canonical("PAYZY", request.getCity(), request.getState(), sandboxPayzy) : intent);
+        boolean payzy = "PAYZY".equals(expectedMethod);
+        boolean payhere = "PAYHERE".equals(expectedMethod);
+        String fingerprint = hash(payzy ? intent + canonical("PAYZY", request.getCity(), request.getState(), sandboxPayzy)
+                : payhere ? intent + canonical("PAYHERE", request.getCity(), sandboxPayHere) : intent);
         return place(scope, fingerprint, () -> payzy
                 ? service.createPayzyCartOrder(email, request.getShippingAddress(), request.getCouponCode(), request.getExpectedTotal(),
                         scope, fingerprint, request.getCartItems(), request.getCustomerPhone(), request.getCustomerName(),
                         request.getCustomerEmail(), request.getPostalCode(), sandboxPayzy)
+                : payhere ? service.createPayHereCartOrder(email, request.getShippingAddress(), request.getCouponCode(), request.getExpectedTotal(),
+                        scope, fingerprint, request.getCartItems(), request.getCustomerPhone(), request.getCustomerName(),
+                        request.getCustomerEmail(), request.getPostalCode(), sandboxPayHere)
                 : service.createOrder(email, request.getShippingAddress(), request.getCouponCode(), request.getExpectedTotal(),
                         scope, fingerprint, request.getCartItems(), request.getCustomerPhone(), request.getCustomerName(),
                         request.getCustomerEmail(), request.getPostalCode()), createPayment);

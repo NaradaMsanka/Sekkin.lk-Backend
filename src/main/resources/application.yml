@@ -74,6 +74,15 @@ app:
     live-checkout-confirmed: ${PAYZY_LIVE_CHECKOUT_CONFIRMED:false}
     reconciliation-enabled: ${PAYZY_RECONCILIATION_ENABLED:true}
     reconcile-interval-ms: ${PAYZY_RECONCILE_INTERVAL_MS:60000}
+  payhere:
+    enabled: ${PAYHERE_ENABLED:false}
+    admin-only: ${PAYHERE_ADMIN_ONLY:false}
+    sandbox: ${PAYHERE_SANDBOX:true}
+    merchant-id: ${PAYHERE_MERCHANT_ID:}
+    merchant-secret: ${PAYHERE_MERCHANT_SECRET:}
+    notify-url: ${PAYHERE_NOTIFY_URL:}
+    return-url: ${PAYHERE_RETURN_URL:https://www.sekkin.lk/payment/payhere/return}
+    cancel-url: ${PAYHERE_CANCEL_URL:https://www.sekkin.lk/payment/payhere/cancel}
   password-reset:
     enabled: ${PASSWORD_RESET_ENABLED:false}
     frontend-url: ${PASSWORD_RESET_FRONTEND_URL:https://www.sekkin.lk}

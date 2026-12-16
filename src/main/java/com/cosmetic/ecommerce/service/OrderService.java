@@ -67,7 +67,7 @@ public class OrderService {
             List<com.cosmetic.ecommerce.dto.CartOrderRequestDTO.CartLine> expectedItems, String customerPhone,
             String customerName, String customerEmail, String postalCode) {
         return createCartOrder(email, address, coupon, expectedTotal, keyHash, fingerprint, expectedItems,
-                customerPhone, customerName, customerEmail, postalCode, false, false);
+                customerPhone, customerName, customerEmail, postalCode, "COD", false);
     }
 
     @Transactional
@@ -75,12 +75,20 @@ public class OrderService {
             List<com.cosmetic.ecommerce.dto.CartOrderRequestDTO.CartLine> expectedItems, String customerPhone,
             String customerName, String customerEmail, String postalCode, boolean sandboxPayzy) {
         return createCartOrder(email, address, coupon, expectedTotal, keyHash, fingerprint, expectedItems,
-                customerPhone, customerName, customerEmail, postalCode, true, sandboxPayzy);
+                customerPhone, customerName, customerEmail, postalCode, "PAYZY", sandboxPayzy);
+    }
+
+    @Transactional
+    public Order createPayHereCartOrder(String email, String address, String coupon, BigDecimal expectedTotal, String keyHash, String fingerprint,
+            List<com.cosmetic.ecommerce.dto.CartOrderRequestDTO.CartLine> expectedItems, String customerPhone,
+            String customerName, String customerEmail, String postalCode, boolean sandboxPayHere) {
+        return createCartOrder(email, address, coupon, expectedTotal, keyHash, fingerprint, expectedItems,
+                customerPhone, customerName, customerEmail, postalCode, "PAYHERE", sandboxPayHere);
     }
 
     private Order createCartOrder(String email, String address, String coupon, BigDecimal expectedTotal, String keyHash, String fingerprint,
             List<com.cosmetic.ecommerce.dto.CartOrderRequestDTO.CartLine> expectedItems, String customerPhone,
-            String customerName, String customerEmail, String postalCode, boolean payzy, boolean sandboxPayzy) {
+            String customerName, String customerEmail, String postalCode, String paymentMethod, boolean sandboxOnline) {
         if (address == null || address.isBlank()) throw bad("Shipping address is required");
         // Every cart mutation locks its owning user first. Checkout shares that lock until commit.
         Cart cart = cartService.getCart(email);
@@ -102,14 +110,15 @@ public class OrderService {
                 .map(item -> new OrderPricing.Line(locked.get(item.getProduct().getId()), item.getQuantity())).toList();
         OrderPricing.Totals totals = priceAndValidateStock(lines, coupon);
         verifyExpectedTotal(expectedTotal, totals.total());
-        Order order = newOrder(keyHash, fingerprint, payzy, sandboxPayzy);
+        boolean online = !"COD".equals(paymentMethod);
+        Order order = newOrder(keyHash, fingerprint, paymentMethod, online && sandboxOnline);
         order.setUser(cart.getUser()); order.setShippingAddress(address);
         order.setCustomerName(customerName == null || customerName.isBlank() ? cart.getUser().getName() : customerName.trim());
         order.setCustomerEmail(customerEmail == null || customerEmail.isBlank() ? cart.getUser().getEmail() : customerEmail.trim());
         order.setCustomerPhone(customerPhone); order.setPostalCode(postalCode == null || postalCode.isBlank() ? null : postalCode.trim());
-        applyTotals(order, totals); addOrderItems(order, lines, !sandboxPayzy);
+        applyTotals(order, totals); addOrderItems(order, lines, !(online && sandboxOnline));
         Order saved = orderRepository.saveAndFlush(order);
-        if (!payzy) cartService.clearCart(email);
+        if (!online) cartService.clearCart(email);
         return saved;
     }
 
@@ -120,20 +129,25 @@ public class OrderService {
 
     @Transactional
     public Order createDirectOrder(DirectOrderRequestDTO request, String email, String keyHash, String fingerprint) {
-        return createDirectOrderForMethod(request, email, keyHash, fingerprint, false, false);
+        return createDirectOrderForMethod(request, email, keyHash, fingerprint, "COD", false);
     }
 
     @Transactional
     public Order createPayzyDirectOrder(DirectOrderRequestDTO request, String email, String keyHash, String fingerprint, boolean sandboxPayzy) {
-        return createDirectOrderForMethod(request, email, keyHash, fingerprint, true, sandboxPayzy);
+        return createDirectOrderForMethod(request, email, keyHash, fingerprint, "PAYZY", sandboxPayzy);
+    }
+
+    @Transactional
+    public Order createPayHereDirectOrder(DirectOrderRequestDTO request, String email, String keyHash, String fingerprint, boolean sandboxPayHere) {
+        return createDirectOrderForMethod(request, email, keyHash, fingerprint, "PAYHERE", sandboxPayHere);
     }
 
     private Order createDirectOrderForMethod(DirectOrderRequestDTO request, String email, String keyHash, String fingerprint,
-            boolean payzy, boolean sandboxPayzy) {
+            String expectedMethod, boolean sandboxOnline) {
         if (email == null || email.isBlank() || "anonymousUser".equals(email))
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in required");
         String method = request.getPaymentMethod() == null ? "" : request.getPaymentMethod().trim().toUpperCase(Locale.ROOT);
-        if (!(payzy ? "PAYZY" : "COD").equals(method)) throw bad("Payment method does not match this checkout route");
+        if (!expectedMethod.equals(method)) throw bad("Payment method does not match this checkout route");
         if (request.getProductId() == null) throw bad("Product ID is required");
         User account = userRepository.findByEmailForUpdate(email);
         if (account == null || !account.isEnabled()) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Account unavailable");
@@ -142,16 +156,17 @@ public class OrderService {
         List<OrderPricing.Line> lines = List.of(new OrderPricing.Line(product, request.getQuantity()));
         OrderPricing.Totals totals = priceAndValidateStock(lines, request.getCouponCode());
         verifyExpectedTotal(request.getExpectedTotal(), totals.total());
-        Order order = newOrder(keyHash, fingerprint, payzy, sandboxPayzy);
+        boolean online = !"COD".equals(expectedMethod);
+        Order order = newOrder(keyHash, fingerprint, expectedMethod, online && sandboxOnline);
         order.setUser(account); order.setCustomerName(request.getName()); order.setCustomerPhone(request.getPhoneNumber());
         order.setCustomerEmail(request.getEmail()); order.setShippingAddress(request.getAddress()); order.setPostalCode(request.getPostalCode());
-        applyTotals(order, totals); addOrderItems(order, lines, !sandboxPayzy);
+        applyTotals(order, totals); addOrderItems(order, lines, !(online && sandboxOnline));
         return orderRepository.saveAndFlush(order);
     }
 
-    private Order newOrder(String keyHash, String fingerprint, boolean payzy, boolean sandboxPayzy) {
-        Order order = new Order(); order.setStatus("PENDING"); order.setPaymentMethod(payzy ? "PAYZY" : "COD");
-        order.setPaymentStatus(payzy ? "PENDING" : "PENDING_COD"); order.setInventoryReserved(!sandboxPayzy);
+    private Order newOrder(String keyHash, String fingerprint, String paymentMethod, boolean sandboxOnline) {
+        Order order = new Order(); order.setStatus("PENDING"); order.setPaymentMethod(paymentMethod);
+        order.setPaymentStatus("COD".equals(paymentMethod) ? "PENDING_COD" : "PENDING"); order.setInventoryReserved(!sandboxOnline);
         order.setRequestKeyHash(keyHash); order.setRequestFingerprint(fingerprint); return order;
     }
 
@@ -253,7 +268,8 @@ public class OrderService {
         if (!"PENDING".equals(order.getStatus())) throw conflict("Only a pending order request can be accepted");
         if (!Boolean.TRUE.equals(order.getInventoryReserved())) throw conflict("Historical inventory reservation needs manual review before acceptance");
         if (!("COD".equals(order.getPaymentMethod()) && "PENDING_COD".equals(order.getPaymentStatus()))
-                && !("PAYZY".equals(order.getPaymentMethod()) && "PAID".equals(order.getPaymentStatus())))
+                && !("PAYZY".equals(order.getPaymentMethod()) && "PAID".equals(order.getPaymentStatus()))
+                && !("PAYHERE".equals(order.getPaymentMethod()) && "PAID".equals(order.getPaymentStatus())))
             throw conflict("Historical payment state needs manual review before acceptance");
         order.setStatus("PROCESSING"); order.setAcceptedAt(LocalDateTime.now()); order.setAcceptedBy(operator); order.setAcceptanceReference(reference);
         return orderRepository.save(order);

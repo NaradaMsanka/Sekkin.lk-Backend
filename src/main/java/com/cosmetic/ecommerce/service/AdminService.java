@@ -2,13 +2,17 @@ package com.cosmetic.ecommerce.service;
 
 import com.cosmetic.ecommerce.dto.*;
 import com.cosmetic.ecommerce.entity.Order;
+import com.cosmetic.ecommerce.entity.PayHerePayment;
 import com.cosmetic.ecommerce.entity.PaymentTransaction;
 import com.cosmetic.ecommerce.entity.User;
 import com.cosmetic.ecommerce.repository.OrderRepository;
+import com.cosmetic.ecommerce.repository.PayHerePaymentRepository;
 import com.cosmetic.ecommerce.repository.ProductRepository;
 import com.cosmetic.ecommerce.repository.PaymentTransactionRepository;
 import com.cosmetic.ecommerce.repository.PaymentObservationRepository;
 import com.cosmetic.ecommerce.repository.UserRepository;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -23,16 +27,27 @@ public class AdminService {
     private final UserRepository userRepository;
     private final PaymentTransactionRepository paymentTransactions;
     private final PaymentObservationRepository paymentObservations;
+    private final PayHerePaymentRepository payHerePayments;
 
+    @Autowired
     public AdminService(OrderRepository orderRepository,
                         ProductRepository productRepository,
                         UserRepository userRepository, PaymentTransactionRepository paymentTransactions,
-                        PaymentObservationRepository paymentObservations) {
+                        PaymentObservationRepository paymentObservations,
+                        ObjectProvider<PayHerePaymentRepository> payHerePayments) {
         this.orderRepository = orderRepository;
         this.productRepository = productRepository;
         this.userRepository = userRepository;
         this.paymentTransactions = paymentTransactions;
         this.paymentObservations = paymentObservations;
+        this.payHerePayments = payHerePayments == null ? null : payHerePayments.getIfAvailable();
+    }
+
+    public AdminService(OrderRepository orderRepository,
+                        ProductRepository productRepository,
+                        UserRepository userRepository, PaymentTransactionRepository paymentTransactions,
+                        PaymentObservationRepository paymentObservations) {
+        this(orderRepository, productRepository, userRepository, paymentTransactions, paymentObservations, null);
     }
 
     // 1. Dashboard Summary ලබා ගැනීම
@@ -46,7 +61,8 @@ public class AdminService {
                 .filter(o -> o.getTotalAmount() != null && !"CANCELLED".equals(o.getStatus())
                         && "PAID".equals(o.getPaymentStatus())
                         && (("COD".equals(o.getPaymentMethod()) && o.getCodCollectedAt() != null)
-                            || "PAYZY".equals(o.getPaymentMethod())))
+                            || "PAYZY".equals(o.getPaymentMethod())
+                            || ("PAYHERE".equals(o.getPaymentMethod()) && Boolean.TRUE.equals(o.getInventoryReserved()))))
                 .mapToDouble(Order::getTotalAmount)
                 .sum();
 
@@ -94,7 +110,12 @@ public class AdminService {
     public List<AdminOrderDTO> getAllOrders() {
         var byOrder = paymentTransactions.findAll().stream().collect(java.util.stream.Collectors.toMap(PaymentTransaction::getOrderId, p -> p));
         var byPayment = paymentObservations.findAll().stream().collect(java.util.stream.Collectors.groupingBy(o -> o.getPayment().getId()));
+        java.util.Map<Long, PayHerePayment> payHereByOrder = payHerePayments == null ? java.util.Map.of()
+                : payHerePayments.findAll().stream().collect(java.util.stream.Collectors.toMap(PayHerePayment::getOrderId, p -> p));
         return orderRepository.findAll().stream().map(order -> {
+            if ("PAYHERE".equals(order.getPaymentMethod())) {
+                return AdminOrderDTO.fromPayHere(order, payHereByOrder.get(order.getId()));
+            }
             PaymentTransaction payment = byOrder.get(order.getId());
             return AdminOrderDTO.from(order, payment, payment == null ? java.util.List.of()
                     : byPayment.getOrDefault(payment.getId(), java.util.List.of()));
@@ -102,8 +123,12 @@ public class AdminService {
     }
 
     public AdminOrderDTO getOrder(Long id) {
-        return AdminOrderDTO.from(orderRepository.findById(id).orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
-                org.springframework.http.HttpStatus.NOT_FOUND, "Order not found")), paymentTransactions.findByOrderId(id).orElse(null),
+        Order order = orderRepository.findById(id).orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.NOT_FOUND, "Order not found"));
+        if ("PAYHERE".equals(order.getPaymentMethod())) {
+            return AdminOrderDTO.fromPayHere(order, payHerePayments == null ? null : payHerePayments.findByOrderId(id).orElse(null));
+        }
+        return AdminOrderDTO.from(order, paymentTransactions.findByOrderId(id).orElse(null),
                 paymentTransactions.findByOrderId(id).map(p -> paymentObservations.findByPaymentIdOrderByObservedAtAsc(p.getId()))
                         .orElse(java.util.List.of()));
     }

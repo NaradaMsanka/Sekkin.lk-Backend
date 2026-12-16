@@ -1,6 +1,7 @@
 package com.cosmetic.ecommerce.dto;
 
 import com.cosmetic.ecommerce.entity.Order;
+import com.cosmetic.ecommerce.entity.PayHerePayment;
 import com.cosmetic.ecommerce.entity.PaymentTransaction;
 import java.time.LocalDateTime;
 import java.math.BigDecimal;
@@ -57,6 +58,35 @@ public record AdminOrderDTO(Long id, String customerName, String customerEmail, 
                         o.getReportedAmount(), o.getProviderCreatedAt(), o.getObservedAt())).toList(),
                 payment == null ? null : payment.isCartCheckout(),
                 payment == null ? null : payment.getCartClearedAt());
+    }
+
+    public static AdminOrderDTO fromPayHere(Order order, PayHerePayment payhere) {
+        if (payhere == null) return from(order);
+        String verificationResult = "PAID".equals(payhere.getPaymentStatus()) ? "AUTHENTICATED_SUCCESS"
+                : "REVIEW".equals(payhere.getPaymentStatus()) ? "REQUIRES_REVIEW"
+                : payhere.getPaymentStatus();
+        return new AdminOrderDTO(order.getId(), order.getCustomerName(),
+                order.getCustomerEmail() != null ? order.getCustomerEmail() : order.getUser() == null ? null : order.getUser().getEmail(),
+                order.getCustomerPhone(), order.getShippingAddress(), order.getTotalAmount(), order.getDeliveryCharge(),
+                order.getStatus(), order.getPaymentMethod(), payhere.getPaymentStatus(),
+                order.getOrderDate(), order.getInventoryReserved(),
+                order.getAcceptedAt(), order.getAcceptedBy(), order.getAcceptanceReference(),
+                order.getCodCollectedAt(), order.getCodCollectedBy(), order.getCodCollectionReference(),
+                order.getCouponCode(), order.getCouponPercentage(), order.getCouponDiscount(),
+                payhere.getMerchantOrderId(), payhere.getExpectedAmount(), payhere.getCurrency(),
+                payhere.getPayherePaymentId(), payhere.getCreatedAt(), payhere.getVerifiedAt(),
+                productSubtotal(order),
+                payhere.getLastNotifiedAt() == null ? null : "PAYHERE_WEBHOOK",
+                verificationResult,
+                payhere.getPayherePaymentId() == null ? java.util.List.of() : java.util.List.of(payhere.getPayherePaymentId()),
+                payhere.getReportedAmount(),
+                payhere.getLastNotifiedAt(),
+                payhere.getVerificationIssue(),
+                payhere.isSandbox() ? "on" : "off",
+                payhere.getPayhereMethod() != null ? payhere.getPayhereMethod() : "READY",
+                java.util.List.of(),
+                payhere.isCartCheckout(),
+                payhere.getCartClearedAt());
     }
 
     private static BigDecimal productSubtotal(Order order) {
