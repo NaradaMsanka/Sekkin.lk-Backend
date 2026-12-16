@@ -175,6 +175,20 @@ public class PayHerePaymentService {
             return new CheckoutStart(orderId, payment.getMerchantOrderId(), payment.getPaymentStatus(),
                     payment.isSandbox(), null, Map.of());
         }
+        if (payment.isSandbox() == properties.isSandbox() && payment.getLastNotifiedAt() == null
+                && !properties.getMerchantId().equals(payment.getMerchantId())) {
+            payment = database.execute(tx -> {
+                PayHerePayment locked = payments.findByOrderIdForUpdate(orderId)
+                        .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "PayHere attempt is unavailable"));
+                if ("PENDING".equals(locked.getPaymentStatus()) && locked.getLastNotifiedAt() == null
+                        && locked.isSandbox() == properties.isSandbox()
+                        && !properties.getMerchantId().equals(locked.getMerchantId())) {
+                    locked.setMerchantId(properties.getMerchantId());
+                    payments.save(locked);
+                }
+                return locked;
+            });
+        }
         Map<String, String> fields = adapter.buildFields(order, payment, city, properties);
         return new CheckoutStart(orderId, payment.getMerchantOrderId(), payment.getPaymentStatus(),
                 payment.isSandbox(), properties.getCheckoutUrl(), fields);

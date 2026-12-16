@@ -34,6 +34,8 @@ class PayHerePaymentServiceTest {
 
     private PayHereProperties properties;
     private OrderRepository orders;
+    private OrderService orderService;
+    private OrderPlacementService placement;
     private PayHerePaymentRepository payments;
     private CartService carts;
     private PayHerePaymentService service;
@@ -94,7 +96,10 @@ class PayHerePaymentServiceTest {
         when(payments.findByPayherePaymentId(any())).thenReturn(Optional.empty());
         when(orders.findByIdForUpdate(99L)).thenReturn(Optional.of(order));
 
-        service = new PayHerePaymentService(properties, mock(OrderService.class), mock(OrderPlacementService.class),
+        orderService = mock(OrderService.class);
+        placement = mock(OrderPlacementService.class);
+        when(orderService.getOrderById(99L, "buyer@example.test")).thenReturn(order);
+        service = new PayHerePaymentService(properties, orderService, placement,
                 payments, orders, carts, new PayHereCheckoutAdapter(), manager);
     }
 
@@ -194,5 +199,32 @@ class PayHerePaymentServiceTest {
         assertEquals("CHARGEDBACK", payment.getPaymentStatus());
         assertEquals("CHARGEDBACK", order.getPaymentStatus());
         assertEquals("CHARGEDBACK", payment.getVerificationIssue());
+    }
+
+    @Test void unnotifiedPendingRetryRefreshesMerchantIdAfterCredentialFix() {
+        order.setCustomerName("Amaya Perera");
+        order.setCustomerEmail("buyer@example.test");
+        order.setCustomerPhone("0771234567");
+        order.setShippingAddress("42 Galle Road, Colombo");
+        payment.setMerchantId("1299999"); // stale merchant ID from earlier misconfiguration
+        payment.setSandbox(true);
+        ReflectionTestUtils.setField(properties, "sandbox", true);
+        ReflectionTestUtils.setField(properties, "merchantId", MERCHANT_ID);
+
+        var auth = new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                "buyer@example.test", "n/a", java.util.List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("USER")));
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(auth);
+        try {
+            when(placement.placeDirectPayHere(any(), any(), eq("buyer@example.test"), any())).thenReturn(order);
+            var req = new com.cosmetic.ecommerce.dto.DirectOrderRequestDTO();
+            req.setCity("Colombo");
+            PayHerePaymentService.CheckoutStart start = service.checkoutDirect("idem-key-1", req, "buyer@example.test");
+            assertEquals(MERCHANT_ID, payment.getMerchantId());
+            assertEquals(MERCHANT_ID, start.fields().get("merchant_id"));
+            assertEquals(PayHereSignatureService.checkoutHash(MERCHANT_ID, REF, new BigDecimal("2900.00"), "LKR", SECRET),
+                    start.fields().get("hash"));
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
     }
 }
