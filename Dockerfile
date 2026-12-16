@@ -21,8 +21,14 @@ RUN mvn -B -s maven-settings.xml -Daether.transport.http.retryHandler.count=3 cl
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
 
+# Create a non-root user and group
+RUN addgroup -S appgroup && adduser -S appuser -G appgroup \
+    && chown -R appuser:appgroup /app
+
 # Copy the built jar file from the build stage
-COPY --from=build /app/target/*.jar app.jar
+COPY --from=build --chown=appuser:appgroup /app/target/*.jar app.jar
+
+USER appuser
 
 # Expose port 8080
 EXPOSE 8080
