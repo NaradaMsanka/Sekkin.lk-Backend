@@ -92,4 +92,31 @@ class PayHereSecurityTest {
                         .param("md5sig", "BAD"))
                 .andExpect(status().isBadRequest());
     }
+
+    @Test void signedInCustomerCanUseBothCheckoutRoutesWhenAdminGateIsOff() throws Exception {
+        when(properties.isAdminOnly()).thenReturn(false);
+        when(users.findByEmail("buyer@example.test")).thenReturn(user("buyer@example.test", "USER"));
+        when(payments.checkoutCart(any(), any(), eq("buyer@example.test")))
+                .thenReturn(new PayHerePaymentService.CheckoutStart(7L, "SKPH-cart", "PENDING", false,
+                        PayHereProperties.LIVE_CHECKOUT_URL, Map.of()));
+        when(payments.checkoutDirect(any(), any(), eq("buyer@example.test")))
+                .thenReturn(new PayHerePaymentService.CheckoutStart(8L, "SKPH-direct", "PENDING", false,
+                        PayHereProperties.LIVE_CHECKOUT_URL, Map.of()));
+
+        String token = "Bearer " + jwt.generateToken("buyer@example.test", "USER");
+        mvc.perform(post("/api/payments/payhere/checkout/cart")
+                        .header("Authorization", token)
+                        .header("Idempotency-Key", java.util.UUID.randomUUID().toString())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"shippingAddress\":\"Synthetic address\",\"customerPhone\":\"0000000000\",\"city\":\"Colombo\",\"expectedTotal\":14000,\"cartItems\":[{\"productId\":1,\"quantity\":1}]}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.orderId").value(7));
+        mvc.perform(post("/api/payments/payhere/checkout/direct")
+                        .header("Authorization", token)
+                        .header("Idempotency-Key", java.util.UUID.randomUUID().toString())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"productId\":1,\"quantity\":1,\"name\":\"Synthetic buyer\",\"phoneNumber\":\"0000000000\",\"address\":\"Synthetic address\",\"email\":\"buyer@example.test\",\"paymentMethod\":\"PAYHERE\",\"city\":\"Colombo\",\"expectedTotal\":14000}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.orderId").value(8));
+        verify(payments).checkoutCart(any(), any(), eq("buyer@example.test"));
+        verify(payments).checkoutDirect(any(), any(), eq("buyer@example.test"));
+    }
 }
