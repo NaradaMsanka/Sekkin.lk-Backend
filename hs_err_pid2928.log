@@ -1,0 +1,237 @@
+#
+# There is insufficient memory for the Java Runtime Environment to continue.
+# Native memory allocation (mmap) failed to map 268435456 bytes for G1 virtual space
+# Possible reasons:
+#   The system is out of physical RAM or swap space
+#   The process is running with CompressedOops enabled, and the Java Heap may be blocking the growth of the native heap
+# Possible solutions:
+#   Reduce memory load on the system
+#   Increase physical memory or swap space
+#   Check if swap backing store is full
+#   Decrease Java heap size (-Xmx/-Xms)
+#   Decrease number of Java threads
+#   Decrease Java thread stack sizes (-Xss)
+#   Set larger code cache with -XX:ReservedCodeCacheSize=
+#   JVM is running with Zero Based Compressed Oops mode in which the Java heap is
+#     placed in the first 32GB address space. The Java Heap base address is the
+#     maximum limit for the native heap growth. Please use -XX:HeapBaseMinAddress
+#     to set the Java Heap base and to place the Java Heap above 32GB virtual address.
+# This output file may be truncated or incomplete.
+#
+#  Out of Memory Error (os_windows.cpp:3604), pid=2928, tid=15812
+#
+# JRE version:  (21.0.10+8) (build )
+# Java VM: Java HotSpot(TM) 64-Bit Server VM (21.0.10+8-LTS-217, mixed mode, sharing, tiered, compressed oops, compressed class ptrs, g1 gc, windows-amd64)
+# No core dump will be written. Minidumps are not enabled by default on client versions of Windows
+#
+
+---------------  S U M M A R Y ------------
+
+Command Line: -Dclassworlds.conf=C:\Users\Narada Madushanka\.m2\wrapper\dists\apache-maven-3.9.16\0daed3be3ebd1c706f0e69e8b07c6b73f5cc4ea3dfce72a8d0ec2e849ca2ddb0\bin\m2.conf -Dmaven.home=C:\Users\Narada Madushanka\.m2\wrapper\dists\apache-maven-3.9.16\0daed3be3ebd1c706f0e69e8b07c6b73f5cc4ea3dfce72a8d0ec2e849ca2ddb0 -Dlibrary.jansi.path=C:\Users\Narada Madushanka\.m2\wrapper\dists\apache-maven-3.9.16\0daed3be3ebd1c706f0e69e8b07c6b73f5cc4ea3dfce72a8d0ec2e849ca2ddb0\lib\jansi-native -Dmaven.multiModuleProjectDirectory=D:\sekking lk development\sekkinLk\Backend org.codehaus.plexus.classworlds.launcher.Launcher -q -DskipTests package
+
+Host: Intel(R) Core(TM) i5-8250U CPU @ 1.60GHz, 8 cores, 15G,  Windows 11 , 64 bit Build 26100 (10.0.26100.9974)
+Time: Thu Dec 17 23:38:00 2026 Sri Lanka Standard Time elapsed time: 0.017163 seconds (0d 0h 0m 0s)
+
+---------------  T H R E A D  ---------------
+
+Current thread (0x00000238fbc42940):  JavaThread "Unknown thread" [_thread_in_vm, id=15812, stack(0x000000c326a00000,0x000000c326b00000) (1024K)]
+
+Stack: [0x000000c326a00000,0x000000c326b00000]
+Native frames: (J=compiled Java code, j=interpreted, Vv=VM code, C=native code)
+V  [jvm.dll+0x6d0b59]
+V  [jvm.dll+0x85fd56]
+V  [jvm.dll+0x86224e]
+V  [jvm.dll+0x862923]
+V  [jvm.dll+0x282a16]
+V  [jvm.dll+0x6cd405]
+V  [jvm.dll+0x6c1f8a]
+V  [jvm.dll+0x35bcc8]
+V  [jvm.dll+0x363986]
+V  [jvm.dll+0x3b4a3e]
+V  [jvm.dll+0x3b4ce8]
+V  [jvm.dll+0x32f98c]
+V  [jvm.dll+0x3304db]
+V  [jvm.dll+0x829d3e]
+V  [jvm.dll+0x3c19d1]
+V  [jvm.dll+0x812c0a]
+V  [jvm.dll+0x4543d1]
+V  [jvm.dll+0x455e21]
+C  [jli.dll+0x5310]
+C  [ucrtbase.dll+0x2cd30]
+C  [KERNEL32.DLL+0x2dda7]
+C  [ntdll.dll+0xc9c5c]
+
+
+---------------  P R O C E S S  ---------------
+
+Threads class SMR info:
+_java_thread_list=0x00007ffe0a698c88, length=0, elements={
+}
+
+Java Threads: ( => current thread )
+Total: 0
+
+Other Threads:
+  0x00000238fc1b23a0 WorkerThread "GC Thread#0"                     [id=23060, stack(0x000000c326b00000,0x000000c326c00000) (1024K)]
+  0x00000238fc1c4050 ConcurrentGCThread "G1 Main Marker"            [id=12428, stack(0x000000c326c00000,0x000000c326d00000) (1024K)]
+  0x00000238fc1c5300 WorkerThread "G1 Conc#0"                       [id=10724, stack(0x000000c326d00000,0x000000c326e00000) (1024K)]
+
+[error occurred during error reporting (printing all threads), id 0xc0000005, EXCEPTION_ACCESS_VIOLATION (0xc0000005) at pc=0x00007ffe09e02447]
+VM state: not at safepoint (not fully initialized)
+
+VM Mutex/Monitor currently owned by a thread:  ([mutex/lock_event])
+[0x00007ffe0a70a010] Heap_lock - owner thread: 0x00000238fbc42940
+
+Heap address: 0x0000000701c00000, size: 4068 MB, Compressed Oops mode: Zero based, Oop shift amount: 3
+
+CDS archive(s) mapped at: [0x0000000000000000-0x0000000000000000-0x0000000000000000), size 0, SharedBaseAddress: 0x0000000800000000, ArchiveRelocationMode: 1.
+Narrow klass base: 0x0000000000000000, Narrow klass shift: 0, Narrow klass range: 0x0
+
+GC Precious Log:
+ CardTable entry size: 512
+ Card Set container configuration: InlinePtr #cards 4 size 8 Array Of Cards #cards 16 size 48 Howl #buckets 8 coarsen threshold 3686 Howl Bitmap #cards 512 size 80 coarsen threshold 460 Card regions per heap region 1 cards per card region 4096
+
+Heap:
+ garbage-first heap   total 0K, used 0K [0x0000000701c00000, 0x0000000800000000)
+  region size 2048K, 0 young (0K), 0 survivors (0K)
+
+[error occurred during error reporting (printing heap information), id 0xc0000005, EXCEPTION_ACCESS_VIOLATION (0xc0000005) at pc=0x00007ffe0a1eac39]
+GC Heap History (0 events):
+No events
+
+Dll operation events (1 events):
+Event: 0.012 Loaded shared library C:\Program Files\Java\jdk-21.0.10\bin\java.dll
+
+Deoptimization events (0 events):
+No events
+
+Classes loaded (0 events):
+No events
+
+Classes unloaded (0 events):
+No events
+
+Classes redefined (0 events):
+No events
+
+Internal exceptions (0 events):
+No events
+
+ZGC Phase Switch (0 events):
+No events
+
+VM Operations (0 events):
+No events
+
+Events (0 events):
+No events
+
+
+Dynamic libraries:
+0x00007ff65d150000 - 0x00007ff65d160000 	C:\Program Files\Java\jdk-21.0.10\bin\java.exe
+0x00007ffe625b0000 - 0x00007ffe6281c000 	C:\WINDOWS\SYSTEM32\ntdll.dll
+0x00007ffe61ae0000 - 0x00007ffe61bab000 	C:\WINDOWS\System32\KERNEL32.DLL
+0x00007ffe5fbe0000 - 0x00007ffe5ffe9000 	C:\WINDOWS\System32\KERNELBASE.dll
+0x00007ffe5fa80000 - 0x00007ffe5fbcc000 	C:\WINDOWS\System32\ucrtbase.dll
+0x00007ffe3c540000 - 0x00007ffe3c55e000 	C:\Program Files\Java\jdk-21.0.10\bin\VCRUNTIME140.dll
+0x00007ffe4bf50000 - 0x00007ffe4bf69000 	C:\Program Files\Java\jdk-21.0.10\bin\jli.dll
+0x00007ffe60680000 - 0x00007ffe6073c000 	C:\WINDOWS\System32\ADVAPI32.dll
+0x00007ffe61840000 - 0x00007ffe618e9000 	C:\WINDOWS\System32\msvcrt.dll
+0x00007ffe61c10000 - 0x00007ffe61cb8000 	C:\WINDOWS\System32\sechost.dll
+0x00007ffe607f0000 - 0x00007ffe60908000 	C:\WINDOWS\System32\RPCRT4.dll
+0x00007ffe60490000 - 0x00007ffe6066e000 	C:\WINDOWS\System32\USER32.dll
+0x00007ffe5fff0000 - 0x00007ffe60017000 	C:\WINDOWS\System32\win32u.dll
+0x00007ffe4c4e0000 - 0x00007ffe4c771000 	C:\WINDOWS\WinSxS\amd64_microsoft.windows.common-controls_6595b64144ccf1df_6.0.26100.9818_none_3e071914e3359bdd\COMCTL32.dll
+0x00007ffe61ab0000 - 0x00007ffe61adb000 	C:\WINDOWS\System32\GDI32.dll
+0x00007ffe5f8c0000 - 0x00007ffe5f9e9000 	C:\WINDOWS\System32\gdi32full.dll
+0x00007ffe5f810000 - 0x00007ffe5f8b3000 	C:\WINDOWS\System32\msvcp_win.dll
+0x00007ffe58470000 - 0x00007ffe5847b000 	C:\WINDOWS\SYSTEM32\VERSION.dll
+0x00007ffe61510000 - 0x00007ffe61541000 	C:\WINDOWS\System32\IMM32.DLL
+0x00007ffe4bf80000 - 0x00007ffe4bf8c000 	C:\Program Files\Java\jdk-21.0.10\bin\vcruntime140_1.dll
+0x00007ffe21e90000 - 0x00007ffe21f1d000 	C:\Program Files\Java\jdk-21.0.10\bin\msvcp140.dll
+0x00007ffe09ac0000 - 0x00007ffe0a7e7000 	C:\Program Files\Java\jdk-21.0.10\bin\server\jvm.dll
+0x00007ffe60750000 - 0x00007ffe607d0000 	C:\WINDOWS\System32\WS2_32.dll
+0x00007ffe5f5a0000 - 0x00007ffe5f5fe000 	C:\WINDOWS\SYSTEM32\POWRPROF.dll
+0x00007ffe50ab0000 - 0x00007ffe50ae6000 	C:\WINDOWS\SYSTEM32\WINMM.dll
+0x00007ffe5f580000 - 0x00007ffe5f595000 	C:\WINDOWS\SYSTEM32\UMPDC.dll
+0x00007ffe5e3c0000 - 0x00007ffe5e3db000 	C:\WINDOWS\SYSTEM32\kernel.appcore.dll
+0x00007ffe4b2d0000 - 0x00007ffe4b2da000 	C:\Program Files\Java\jdk-21.0.10\bin\jimage.dll
+0x00007ffe4c1f0000 - 0x00007ffe4c43c000 	C:\WINDOWS\SYSTEM32\DBGHELP.DLL
+0x00007ffe61cc0000 - 0x00007ffe62065000 	C:\WINDOWS\System32\combase.dll
+0x00007ffe61430000 - 0x00007ffe6150a000 	C:\WINDOWS\System32\OLEAUT32.dll
+0x00007ffe44060000 - 0x00007ffe4409b000 	C:\WINDOWS\SYSTEM32\dbgcore.DLL
+0x00007ffe5f750000 - 0x00007ffe5f7fc000 	C:\WINDOWS\System32\bcryptPrimitives.dll
+0x00007ffe2e180000 - 0x00007ffe2e1a1000 	C:\Program Files\Java\jdk-21.0.10\bin\java.dll
+
+dbghelp: loaded successfully - version: 4.0.5 - missing functions: none
+symbol engine: initialized successfully - sym options: 0x614 - pdb path: .;C:\Program Files\Java\jdk-21.0.10\bin;C:\WINDOWS\SYSTEM32;C:\WINDOWS\WinSxS\amd64_microsoft.windows.common-controls_6595b64144ccf1df_6.0.26100.9818_none_3e071914e3359bdd;C:\Program Files\Java\jdk-21.0.10\bin\server
+
+VM Arguments:
+jvm_args: -Dclassworlds.conf=C:\Users\Narada Madushanka\.m2\wrapper\dists\apache-maven-3.9.16\0daed3be3ebd1c706f0e69e8b07c6b73f5cc4ea3dfce72a8d0ec2e849ca2ddb0\bin\m2.conf -Dmaven.home=C:\Users\Narada Madushanka\.m2\wrapper\dists\apache-maven-3.9.16\0daed3be3ebd1c706f0e69e8b07c6b73f5cc4ea3dfce72a8d0ec2e849ca2ddb0 -Dlibrary.jansi.path=C:\Users\Narada Madushanka\.m2\wrapper\dists\apache-maven-3.9.16\0daed3be3ebd1c706f0e69e8b07c6b73f5cc4ea3dfce72a8d0ec2e849ca2ddb0\lib\jansi-native -Dmaven.multiModuleProjectDirectory=D:\sekking lk development\sekkinLk\Backend 
+java_command: org.codehaus.plexus.classworlds.launcher.Launcher -q -DskipTests package
+java_class_path (initial): C:\Users\Narada Madushanka\.m2\wrapper\dists\apache-maven-3.9.16\0daed3be3ebd1c706f0e69e8b07c6b73f5cc4ea3dfce72a8d0ec2e849ca2ddb0\boot\plexus-classworlds-2.11.0.jar
+Launcher Type: SUN_STANDARD
+
+[Global flags]
+     intx CICompilerCount                          = 4                                         {product} {ergonomic}
+     uint ConcGCThreads                            = 2                                         {product} {ergonomic}
+     uint G1ConcRefinementThreads                  = 8                                         {product} {ergonomic}
+   size_t G1HeapRegionSize                         = 2097152                                   {product} {ergonomic}
+    uintx GCDrainStackTargetSize                   = 64                                        {product} {ergonomic}
+   size_t InitialHeapSize                          = 268435456                                 {product} {ergonomic}
+   size_t MarkStackSize                            = 4194304                                   {product} {ergonomic}
+   size_t MaxHeapSize                              = 4265607168                                {product} {ergonomic}
+   size_t MinHeapDeltaBytes                        = 2097152                                   {product} {ergonomic}
+   size_t MinHeapSize                              = 8388608                                   {product} {ergonomic}
+    uintx NonNMethodCodeHeapSize                   = 5839372                                {pd product} {ergonomic}
+    uintx NonProfiledCodeHeapSize                  = 122909434                              {pd product} {ergonomic}
+    uintx ProfiledCodeHeapSize                     = 122909434                              {pd product} {ergonomic}
+    uintx ReservedCodeCacheSize                    = 251658240                              {pd product} {ergonomic}
+     bool SegmentedCodeCache                       = true                                      {product} {ergonomic}
+   size_t SoftMaxHeapSize                          = 4265607168                             {manageable} {ergonomic}
+     bool UseCompressedOops                        = true                           {product lp64_product} {ergonomic}
+     bool UseG1GC                                  = true                                      {product} {ergonomic}
+     bool UseLargePagesIndividualAllocation        = false                                  {pd product} {ergonomic}
+
+Logging:
+Log output configuration:
+ #0: stdout all=warning uptime,level,tags foldmultilines=false
+ #1: stderr all=off uptime,level,tags foldmultilines=false
+
+Environment Variables:
+JAVA_HOME=C:\Program Files\Java\jdk-21.0.10
+PATH=C:\Users\Narada Madushanka\.codex\tmp\arg0\codex-arg0zEMBBD;C:\Program Files\Common Files\Oracle\Java\javapath;C:\WINDOWS\system32;C:\WINDOWS;C:\WINDOWS\System32\Wbem;C:\WINDOWS\System32\WindowsPowerShell\v1.0\;C:\WINDOWS\System32\OpenSSH\;D:\install fille\;D:\install fille\;C:\Program Files\Java\jdk-21.0.10\bin;C:\Program Files\Git\cmd;C:\xampp\php;C:\ProgramData\ComposerSetup\bin;C:\Program Files\Apache\maven\bin;C:\Users\Narada Madushanka\AppData\Local\Programs\OpenAI\Codex\bin;C:\Users\Narada Madushanka\scoop\shims;C:\Users\Narada Madushanka\AppData\Local\Programs\Python\Python312\Scripts\;C:\Users\Narada Madushanka\AppData\Local\Programs\Python\Python312\;C:\Users\Narada Madushanka\AppData\Local\Programs\Python\Launcher\;C:\Users\Narada Madushanka\AppData\Local\Microsoft\WindowsApps;D:\install fille\Microsoft VS Code\bin;C:\Users\Narada Madushanka\AppData\Roaming\npm;C:\Android\cmdline-tools\bin;C:\Android\platform-tools;C:\Android\emulator;C:\Program Files\Java\jdk-21.0.10;C:\ProgramData\Narada Madushanka\GitHubDesktop\bin;C:\Users\Narada Madushanka\AppData\Local\GitHubDesktop\bin;C:\Users\Narada Madushanka\AppData\Local\Programs\Antigravity\bin;C:\Program Files\JetBrains\IntelliJ IDEA Community Edition 2023.3.4\bin;;C:\Users\Narada Madushanka\AppData\Roaming\Composer\vendor\bin;C:\Users\Narada Madushanka\AppData\Local\Programs\DockerDesktop\resources\bin;D:\install fille\Microsoft VS Code\bin\copilot-shim;C:\Users\Narada Madushanka\AppData\Local\Programs\Antigravity IDE\bin;c:\Users\Narada Madushanka\.vscode\extensions\openai.chatgpt-26.1007.21434-win32-x64\bin\windows-x86_64
+USERNAME=Narada Madushanka
+LANG=C.UTF-8
+LC_ALL=C.UTF-8
+LC_CTYPE=C.UTF-8
+TERM=dumb
+OS=Windows_NT
+PROCESSOR_IDENTIFIER=Intel64 Family 6 Model 142 Stepping 10, GenuineIntel
+TMP=C:\Users\NARADA~1\AppData\Local\Temp
+TEMP=C:\Users\NARADA~1\AppData\Local\Temp
+
+
+
+
+Periodic native trim disabled
+
+---------------  S Y S T E M  ---------------
+
+OS:
+ Windows 11 , 64 bit Build 26100 (10.0.26100.9974)
+OS uptime: 1 days 23:59 hours
+Hyper-V role detected
+
+CPU: total 8 (initial active 8) (4 cores per cpu, 2 threads per core) family 6 model 142 stepping 10 microcode 0xe0, cx8, cmov, fxsr, ht, mmx, 3dnowpref, sse, sse2, sse3, ssse3, sse4.1, sse4.2, popcnt, lzcnt, tsc, tscinvbit, avx, avx2, aes, erms, clmul, bmi1, bmi2, adx, fma, vzeroupper, clflush, clflushopt, hv, rdtscp, f16c
+Processor Information for all 8 processors :
+  Max Mhz: 1800, Current Mhz: 1600, Mhz Limit: 1584
+
+Memory: 4k page, system-wide physical 16266M (2342M free)
+TotalPageFile size 20711M (AvailPageFile size 191M)
+current process WorkingSet (physical memory assigned to process): 12M, peak: 12M
+current process commit charge ("private bytes"): 60M, peak: 316M
+
+vm_info: Java HotSpot(TM) 64-Bit Server VM (21.0.10+8-LTS-217) for windows-amd64 JRE (21.0.10+8-LTS-217), built on 2025-12-18T14:59:28Z by "mach5run" with MS VC++ 17.13 (VS2022)
+
+END.

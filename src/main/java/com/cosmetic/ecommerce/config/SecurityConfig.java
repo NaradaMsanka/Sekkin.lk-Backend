@@ -105,6 +105,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/products/**", "/api/upload").hasAuthority("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/categories/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/store/delivery-fee").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/store/banners").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/payments/payzy/availability").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/payments/payzy/return").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/payments/payhere/availability").permitAll()
