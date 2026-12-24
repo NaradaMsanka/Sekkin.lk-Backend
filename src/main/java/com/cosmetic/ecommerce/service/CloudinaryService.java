@@ -29,7 +29,8 @@ import java.util.regex.Pattern;
 @Service
 public class CloudinaryService {
     private static final Logger log = LoggerFactory.getLogger(CloudinaryService.class);
-    private static final String PREFIX = "sekkinlk/products/";
+    private static final String PRODUCT_PREFIX = "sekkinlk/products/";
+    private static final String BANNER_PREFIX = "sekkinlk/banners/";
     private final RestClient client;
     private final CloudinaryProperties properties;
 
@@ -39,6 +40,14 @@ public class CloudinaryService {
     }
 
     public Map<String, String> upload(MultipartFile file) {
+        return upload(file, PRODUCT_PREFIX, "product");
+    }
+
+    public Map<String, String> uploadBanner(MultipartFile file) {
+        return upload(file, BANNER_PREFIX, "banner");
+    }
+
+    private Map<String, String> upload(MultipartFile file, String prefix, String filename) {
         if (file == null || file.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Please select an image.");
         }
@@ -54,17 +63,17 @@ public class CloudinaryService {
             if (!isImage(bytes)) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use a JPEG, PNG, WebP, or GIF image.");
             }
-            String publicId = PREFIX + UUID.randomUUID();
+            String publicId = prefix + UUID.randomUUID();
             var form = signedForm(Map.of("public_id", publicId, "overwrite", "false",
                     "allowed_formats", "jpg,jpeg,png,webp,gif"));
             form.add("file", new ByteArrayResource(bytes) {
-                @Override public String getFilename() { return "product"; }
+                @Override public String getFilename() { return filename; }
             });
             Map<?, ?> result = client.post().uri("/v1_1/{cloud}/image/upload", properties.cloudName())
                     .contentType(MediaType.MULTIPART_FORM_DATA).body(form).retrieve().body(Map.class);
             if (result == null) throw new IOException("Empty upload response");
             String url = (String) result.get("secure_url");
-            if (managedPublicId(url).filter(publicId::equals).isEmpty()) {
+            if (managedPublicId(url, prefix).filter(publicId::equals).isEmpty()) {
                 throw new IOException("Unexpected image storage response");
             }
             return Map.of("url", url, "publicId", publicId);
@@ -77,32 +86,46 @@ public class CloudinaryService {
     }
 
     public Optional<String> managedPublicId(String url) {
+        return managedPublicId(url, PRODUCT_PREFIX);
+    }
+
+    public Optional<String> managedBannerPublicId(String url) {
+        return managedPublicId(url, BANNER_PREFIX);
+    }
+
+    private Optional<String> managedPublicId(String url, String prefix) {
         if (url == null || properties.cloudName() == null || properties.cloudName().isBlank()) {
             return Optional.empty();
         }
         String base = "https://res.cloudinary.com/" + properties.cloudName() + "/image/upload/";
-        var matcher = Pattern.compile(Pattern.quote(base) + "v[0-9]+/(" + PREFIX
+        var matcher = Pattern.compile(Pattern.quote(base) + "v[0-9]+/(" + Pattern.quote(prefix)
                 + "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\\.(?:webp|jpg|jpeg|png|gif)")
                 .matcher(url);
         return matcher.matches() ? Optional.of(matcher.group(1)) : Optional.empty();
     }
 
     public void deleteUnused(String url) {
-        managedPublicId(url).ifPresent(publicId -> {
-            try {
-                if (!properties.configured()) throw new IOException("Not configured");
-                Map<?, ?> result = client.post().uri("/v1_1/{cloud}/image/destroy", properties.cloudName())
-                        .contentType(MediaType.APPLICATION_FORM_URLENCODED)
-                        .body(signedForm(Map.of("public_id", publicId, "invalidate", "true")))
-                        .retrieve().body(Map.class);
-                if (result == null || !List.of("ok", "not found").contains(result.get("result"))) {
-                    throw new IOException("Deletion failed");
-                }
-            } catch (IOException | RuntimeException ex) {
-                // Product changes have already succeeded. Keep unused assets on failure.
-                log.warn("Cloudinary cleanup needs retry for public ID {}", publicId);
+        managedPublicId(url).ifPresent(this::destroy);
+    }
+
+    public void deleteUnusedBanner(String url) {
+        managedBannerPublicId(url).ifPresent(this::destroy);
+    }
+
+    private void destroy(String publicId) {
+        try {
+            if (!properties.configured()) throw new IOException("Not configured");
+            Map<?, ?> result = client.post().uri("/v1_1/{cloud}/image/destroy", properties.cloudName())
+                    .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                    .body(signedForm(Map.of("public_id", publicId, "invalidate", "true")))
+                    .retrieve().body(Map.class);
+            if (result == null || !List.of("ok", "not found").contains(result.get("result"))) {
+                throw new IOException("Deletion failed");
             }
-        });
+        } catch (IOException | RuntimeException ex) {
+            // Changes have committed. Keep the asset if cleanup fails.
+            log.warn("Cloudinary cleanup needs retry for public ID {}", publicId);
+        }
     }
 
     private LinkedMultiValueMap<String, Object> signedForm(Map<String, String> options) {
