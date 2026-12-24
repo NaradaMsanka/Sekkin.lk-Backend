@@ -132,7 +132,7 @@ public class SecurityConfig {
                                     .anyMatch(authority -> "ADMIN".equals(authority.getAuthority()));
                             return new AuthorizationDecision(signedIn && (!adminOnly || admin));
                         })
-                        .requestMatchers(HttpMethod.POST, "/api/orders/direct").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/orders/direct", "/api/orders/direct/bank-transfer", "/api/orders/bank-transfer").authenticated()
                         .requestMatchers(HttpMethod.PUT, "/api/orders/*/status").hasAuthority("ADMIN")
                         .requestMatchers(HttpMethod.PATCH, "/api/orders/*/status").hasAuthority("ADMIN")
                         .requestMatchers("/api/admin/**").hasAuthority("ADMIN")

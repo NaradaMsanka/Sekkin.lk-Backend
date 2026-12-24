@@ -113,7 +113,7 @@ class AuthorizationBoundaryTest {
     }
 
     @Test void everyCheckoutRouteRejectsAnonymousRequestsBeforePlacement() throws Exception {
-        for (String route : new String[]{"/api/orders", "/api/orders/direct"}) {
+        for (String route : new String[]{"/api/orders", "/api/orders/direct", "/api/orders/bank-transfer", "/api/orders/direct/bank-transfer"}) {
             mvc.perform(post(route).header("Idempotency-Key", java.util.UUID.randomUUID().toString())
                             .contentType("application/json").content(directCheckoutBody()))
                     .andExpect(status().isUnauthorized());
@@ -269,6 +269,7 @@ class AuthorizationBoundaryTest {
                     get("/api/admin/orders"),
                     post("/api/admin/orders/1/accept").contentType("application/json").content("{\"reference\":\"synthetic-confirmation\"}"),
                     post("/api/admin/orders/1/cod-collection").contentType("application/json").content("{\"amount\":1350,\"reference\":\"synthetic-collection\"}"),
+                    post("/api/admin/orders/1/bank-transfer/verify").contentType("application/json").content("{\"amount\":1350,\"reference\":\"synthetic-statement\"}"),
                     post("/api/admin/users/2/revoke-sessions"),
                     patch("/api/admin/users/2/enabled").contentType("application/json").content("{\"enabled\":false}"));
             for (var request : requests) {

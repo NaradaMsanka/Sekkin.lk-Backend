@@ -66,6 +66,13 @@ public class AdminController {
         return ResponseEntity.ok(adminService.getOrder(id));
     }
 
+    @PostMapping("/orders/{id}/bank-transfer/verify")
+    public ResponseEntity<AdminOrderDTO> verifyBankTransfer(@PathVariable Long id, @jakarta.validation.Valid @RequestBody Collection request,
+            java.security.Principal operator) {
+        orders.verifyBankTransfer(id, request.amount(), request.reference(), operator.getName());
+        return ResponseEntity.ok(adminService.getOrder(id));
+    }
+
     @PostMapping("/orders/{id}/payzy-verify")
     public ResponseEntity<AdminOrderDTO> verifyPayzy(@PathVariable Long id) {
         payzyPayments.verifyAdmin(id);

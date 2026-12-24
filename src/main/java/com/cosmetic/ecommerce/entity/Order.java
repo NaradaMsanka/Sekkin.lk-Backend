@@ -26,6 +26,9 @@ public class Order {
     private LocalDateTime codCollectedAt;
     @JsonIgnore private String codCollectedBy;
     @JsonIgnore @Column(length = 160) private String codCollectionReference;
+    private LocalDateTime bankTransferVerifiedAt;
+    @JsonIgnore private String bankTransferVerifiedBy;
+    @JsonIgnore @Column(length = 160) private String bankTransferReference;
 
     public String getRequestKeyHash() { return requestKeyHash; }
     public void setRequestKeyHash(String value) { requestKeyHash = value; }
@@ -45,6 +48,12 @@ public class Order {
     public void setCodCollectedBy(String value) { codCollectedBy = value; }
     public String getCodCollectionReference() { return codCollectionReference; }
     public void setCodCollectionReference(String value) { codCollectionReference = value; }
+    public LocalDateTime getBankTransferVerifiedAt() { return bankTransferVerifiedAt; }
+    public void setBankTransferVerifiedAt(LocalDateTime value) { bankTransferVerifiedAt = value; }
+    public String getBankTransferVerifiedBy() { return bankTransferVerifiedBy; }
+    public void setBankTransferVerifiedBy(String value) { bankTransferVerifiedBy = value; }
+    public String getBankTransferReference() { return bankTransferReference; }
+    public void setBankTransferReference(String value) { bankTransferReference = value; }
 
     // ඇණවුම දැමූ පුද්ගලයා
     @ManyToOne(fetch = FetchType.LAZY)
@@ -77,6 +86,7 @@ public class Order {
 
     // Coupon හෝ වට්ටම් මඟින් අඩු වූ මුදල
     private Double discountAmount = 0.0;
+    private Double bankTransferDiscount = 0.0;
 
     // ඇණවුමේ තත්ත්වය
     private String status = "PENDING";
@@ -131,6 +141,8 @@ public class Order {
 
     public Double getDiscountAmount() { return discountAmount; }
     public void setDiscountAmount(Double discountAmount) { this.discountAmount = discountAmount; }
+    public Double getBankTransferDiscount() { return bankTransferDiscount; }
+    public void setBankTransferDiscount(Double value) { bankTransferDiscount = value; }
 
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }

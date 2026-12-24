@@ -19,7 +19,8 @@ public record AdminOrderDTO(Long id, String customerName, String customerEmail, 
         java.util.List<String> payzyOrderNumbers, BigDecimal paymentReportedAmount,
         LocalDateTime paymentLastCheckedAt, String paymentVerificationIssue, String paymentTestMode,
         String paymentCheckoutState, java.util.List<PayzyObservationDTO> payzyObservations,
-        Boolean paymentCartCheckout, LocalDateTime paymentCartClearedAt) {
+        Boolean paymentCartCheckout, LocalDateTime paymentCartClearedAt,
+        Double bankTransferDiscount, LocalDateTime bankTransferVerifiedAt, String bankTransferReference) {
     public record PayzyObservationDTO(String providerReference, BigDecimal reportedAmount,
                                       OffsetDateTime providerCreatedAt, LocalDateTime observedAt) {}
     public static AdminOrderDTO from(Order order) {
@@ -57,7 +58,8 @@ public record AdminOrderDTO(Long id, String customerName, String customerEmail, 
                 observations.stream().map(o -> new PayzyObservationDTO(o.getProviderReference(),
                         o.getReportedAmount(), o.getProviderCreatedAt(), o.getObservedAt())).toList(),
                 payment == null ? null : payment.isCartCheckout(),
-                payment == null ? null : payment.getCartClearedAt());
+                payment == null ? null : payment.getCartClearedAt(),
+                order.getBankTransferDiscount(), order.getBankTransferVerifiedAt(), order.getBankTransferReference());
     }
 
     public static AdminOrderDTO fromPayHere(Order order, PayHerePayment payhere) {
@@ -86,7 +88,8 @@ public record AdminOrderDTO(Long id, String customerName, String customerEmail, 
                 payhere.getPayhereMethod() != null ? payhere.getPayhereMethod() : "READY",
                 java.util.List.of(),
                 payhere.isCartCheckout(),
-                payhere.getCartClearedAt());
+                payhere.getCartClearedAt(),
+                order.getBankTransferDiscount(), order.getBankTransferVerifiedAt(), order.getBankTransferReference());
     }
 
     private static BigDecimal productSubtotal(Order order) {

@@ -12,6 +12,7 @@ public class OrderResponseDTO {
     private String couponCode;
     private java.math.BigDecimal couponPercentage;
     private Double couponDiscount;
+    private Double bankTransferDiscount;
     private String paymentMethod;
     private String paymentStatus;
 
@@ -37,6 +38,8 @@ public class OrderResponseDTO {
     public void setCouponPercentage(java.math.BigDecimal value) { couponPercentage = value; }
     public Double getCouponDiscount() { return couponDiscount; }
     public void setCouponDiscount(Double value) { couponDiscount = value; }
+    public Double getBankTransferDiscount() { return bankTransferDiscount; }
+    public void setBankTransferDiscount(Double value) { bankTransferDiscount = value; }
     public String getPaymentMethod() { return paymentMethod; }
     public void setPaymentMethod(String value) { paymentMethod = value; }
     public String getPaymentStatus() { return paymentStatus; }

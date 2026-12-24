@@ -86,6 +86,14 @@ public class OrderService {
                 customerPhone, customerName, customerEmail, postalCode, "PAYHERE", sandboxPayHere);
     }
 
+    @Transactional
+    public Order createBankTransferCartOrder(String email, String address, String coupon, BigDecimal expectedTotal, String keyHash, String fingerprint,
+            List<com.cosmetic.ecommerce.dto.CartOrderRequestDTO.CartLine> expectedItems, String customerPhone,
+            String customerName, String customerEmail, String postalCode) {
+        return createCartOrder(email, address, coupon, expectedTotal, keyHash, fingerprint, expectedItems,
+                customerPhone, customerName, customerEmail, postalCode, "BANK_TRANSFER", false);
+    }
+
     private Order createCartOrder(String email, String address, String coupon, BigDecimal expectedTotal, String keyHash, String fingerprint,
             List<com.cosmetic.ecommerce.dto.CartOrderRequestDTO.CartLine> expectedItems, String customerPhone,
             String customerName, String customerEmail, String postalCode, String paymentMethod, boolean sandboxOnline) {
@@ -108,9 +116,9 @@ public class OrderService {
         }
         List<OrderPricing.Line> lines = cart.getItems().stream()
                 .map(item -> new OrderPricing.Line(locked.get(item.getProduct().getId()), item.getQuantity())).toList();
-        OrderPricing.Totals totals = priceAndValidateStock(lines, coupon);
+        OrderPricing.Totals totals = priceAndValidateStock(lines, coupon, "BANK_TRANSFER".equals(paymentMethod));
         verifyExpectedTotal(expectedTotal, totals.total());
-        boolean online = !"COD".equals(paymentMethod);
+        boolean online = "PAYZY".equals(paymentMethod) || "PAYHERE".equals(paymentMethod);
         Order order = newOrder(keyHash, fingerprint, paymentMethod, online && sandboxOnline);
         order.setUser(cart.getUser()); order.setShippingAddress(address);
         order.setCustomerName(customerName == null || customerName.isBlank() ? cart.getUser().getName() : customerName.trim());
@@ -142,6 +150,11 @@ public class OrderService {
         return createDirectOrderForMethod(request, email, keyHash, fingerprint, "PAYHERE", sandboxPayHere);
     }
 
+    @Transactional
+    public Order createBankTransferDirectOrder(DirectOrderRequestDTO request, String email, String keyHash, String fingerprint) {
+        return createDirectOrderForMethod(request, email, keyHash, fingerprint, "BANK_TRANSFER", false);
+    }
+
     private Order createDirectOrderForMethod(DirectOrderRequestDTO request, String email, String keyHash, String fingerprint,
             String expectedMethod, boolean sandboxOnline) {
         if (email == null || email.isBlank() || "anonymousUser".equals(email))
@@ -154,9 +167,9 @@ public class OrderService {
         // Ownership always comes from the signed-in account, never the contact email in the request.
         Product product = lockProducts(List.of(request.getProductId())).get(request.getProductId());
         List<OrderPricing.Line> lines = List.of(new OrderPricing.Line(product, request.getQuantity()));
-        OrderPricing.Totals totals = priceAndValidateStock(lines, request.getCouponCode());
+        OrderPricing.Totals totals = priceAndValidateStock(lines, request.getCouponCode(), "BANK_TRANSFER".equals(expectedMethod));
         verifyExpectedTotal(request.getExpectedTotal(), totals.total());
-        boolean online = !"COD".equals(expectedMethod);
+        boolean online = "PAYZY".equals(expectedMethod) || "PAYHERE".equals(expectedMethod);
         Order order = newOrder(keyHash, fingerprint, expectedMethod, online && sandboxOnline);
         order.setUser(account); order.setCustomerName(request.getName()); order.setCustomerPhone(request.getPhoneNumber());
         order.setCustomerEmail(request.getEmail()); order.setShippingAddress(request.getAddress()); order.setPostalCode(request.getPostalCode());
@@ -194,13 +207,13 @@ public class OrderService {
         }
     }
 
-    private OrderPricing.Totals priceAndValidateStock(List<OrderPricing.Line> lines, String coupon) {
+    private OrderPricing.Totals priceAndValidateStock(List<OrderPricing.Line> lines, String coupon, boolean bankTransfer) {
         OrderPricing.Totals totals;
         boolean deliveryFeeEnabled = storeSettings == null || storeSettings.isDeliveryFeeEnabled();
-        try { totals = OrderPricing.calculate(lines, PromotionService.normalize(coupon) == null ? null : promotions.resolve(coupon), deliveryFeeEnabled); }
+        try { totals = OrderPricing.calculate(lines, PromotionService.normalize(coupon) == null ? null : promotions.resolve(coupon), deliveryFeeEnabled, bankTransfer); }
         catch (IllegalArgumentException error) { throw bad(error.getMessage()); }
         // Preserve the existing monetary schema without silently losing cents on unsupported large values.
-        for (BigDecimal amount : List.of(totals.subtotal(), totals.savings(), totals.couponDiscount(), totals.deliveryCharge(), totals.total())) storedMoney(amount);
+        for (BigDecimal amount : List.of(totals.subtotal(), totals.savings(), totals.couponDiscount(), totals.bankTransferDiscount(), totals.deliveryCharge(), totals.total())) storedMoney(amount);
         for (OrderPricing.Line line : lines) storedMoney(OrderPricing.unitPrice(line.product()));
         Map<Long, Long> required = new HashMap<>();
         for (OrderPricing.Line line : lines) {
@@ -224,6 +237,7 @@ public class OrderService {
         order.setDeliveryCharge(storedMoney(totals.deliveryCharge())); order.setCouponCode(totals.couponCode());
         order.setDiscountAmount(storedMoney(totals.savings())); order.setTotalAmount(storedMoney(totals.total()));
         order.setCouponPercentage(totals.couponPercentage()); order.setCouponDiscount(storedMoney(totals.couponDiscount()));
+        order.setBankTransferDiscount(storedMoney(totals.bankTransferDiscount()));
     }
 
     private double storedMoney(BigDecimal amount) {
@@ -269,7 +283,8 @@ public class OrderService {
         if (!Boolean.TRUE.equals(order.getInventoryReserved())) throw conflict("Historical inventory reservation needs manual review before acceptance");
         if (!("COD".equals(order.getPaymentMethod()) && "PENDING_COD".equals(order.getPaymentStatus()))
                 && !("PAYZY".equals(order.getPaymentMethod()) && "PAID".equals(order.getPaymentStatus()))
-                && !("PAYHERE".equals(order.getPaymentMethod()) && "PAID".equals(order.getPaymentStatus())))
+                && !("PAYHERE".equals(order.getPaymentMethod()) && "PAID".equals(order.getPaymentStatus()))
+                && !("BANK_TRANSFER".equals(order.getPaymentMethod()) && "PAID".equals(order.getPaymentStatus()) && order.getBankTransferVerifiedAt() != null))
             throw conflict("Historical payment state needs manual review before acceptance");
         order.setStatus("PROCESSING"); order.setAcceptedAt(LocalDateTime.now()); order.setAcceptedBy(operator); order.setAcceptanceReference(reference);
         return orderRepository.save(order);
@@ -290,6 +305,28 @@ public class OrderService {
         if ("PAID".equals(order.getPaymentStatus()) && order.getCodCollectedAt() != null && reference.equals(order.getCodCollectionReference())) return order;
         if (!"PENDING_COD".equals(order.getPaymentStatus())) throw conflict("Payment state needs manual review");
         order.setPaymentStatus("PAID"); order.setCodCollectedAt(LocalDateTime.now()); order.setCodCollectedBy(operator); order.setCodCollectionReference(reference);
+        return orderRepository.save(order);
+    }
+
+    @Transactional
+    public Order verifyBankTransfer(Long id, BigDecimal amount, String reference, String operator) {
+        reference = requireReference(reference); requireOperator(operator);
+        Order order = lockedOrder(id);
+        if (!"BANK_TRANSFER".equals(order.getPaymentMethod()))
+            throw conflict("Only a pending bank transfer order can be verified");
+        if (amount == null || order.getTotalAmount() == null || !Double.isFinite(order.getTotalAmount())
+                || (long) amount.precision() - amount.scale() > 15 || amount.scale() > 2) throw bad("Transfer amount is invalid");
+        BigDecimal recorded;
+        try { recorded = amount.setScale(2, RoundingMode.UNNECESSARY); }
+        catch (ArithmeticException error) { throw bad("Transfer amount must have at most two decimal places"); }
+        if (recorded.signum() <= 0 || recorded.compareTo(BigDecimal.valueOf(order.getTotalAmount()).setScale(2, RoundingMode.HALF_UP)) != 0)
+            throw conflict("Verified transfer must exactly match the stored order total");
+        if ("PAID".equals(order.getPaymentStatus()) && order.getBankTransferVerifiedAt() != null
+                && reference.equals(order.getBankTransferReference())) return order;
+        if (!"PENDING".equals(order.getStatus())) throw conflict("Only a pending bank transfer order can be verified");
+        if (!"PENDING".equals(order.getPaymentStatus())) throw conflict("Payment state needs manual review");
+        order.setPaymentStatus("PAID"); order.setBankTransferVerifiedAt(LocalDateTime.now());
+        order.setBankTransferVerifiedBy(operator); order.setBankTransferReference(reference);
         return orderRepository.save(order);
     }
 

@@ -12,6 +12,10 @@ Requires Java 21 and PowerShell. Maven is supplied by the wrapper; the first run
 
 This starts the API at `http://localhost:8080`, prints a temporary administrator email/password and adds three clearly labelled sample products. The explicit `demo` Maven/Spring profiles use an in-memory H2 database. Accounts, carts, orders and products disappear when the backend stops. The demo does not need PostgreSQL, Docker, Cloudinary or hosted services.
 
+`start-demo.ps1` limits Maven and Spring's Java heaps for machines with limited free RAM. Run it in its own PowerShell terminal; start the frontend with `npm run dev:demo` in another. The normal `start-local.ps1` uses `Backend/.env`, which in this workspace selects a remote PostgreSQL host and needs its matching schema and credentials. Use the demo script when you want to run the app entirely on this computer.
+
+To develop with the PostgreSQL database configured in `Backend/.env`, run `.\start-local.ps1`, then `npm run dev:local` from `Frontend/frontend` in a second terminal. This frontend mode points to the API on port 8080. Running Maven directly does not load `.env`; use the script or configure the same variables in your IDE.
+
 Start the frontend separately with `npm ci` and `npm run dev:demo` from its repository root (`Frontend/frontend` in this workspace). Open `http://localhost:5173`; sign in with the printed account and visit `/admin`. Register a separate customer for the cart/order demonstration.
 
 See [the demo and submission guide](docs/DEMO_SUBMISSION.md) for the walkthrough, validation results, submission checklist and remaining limitations.
@@ -37,11 +41,13 @@ For promo codes, run [the product promotions migration](docs/migrations/2026-11-
 
 For homepage banners, apply [the banner migration](docs/migrations/2026-12-17-homepage-banners.sql) to the intended PostgreSQL database before deploying with `JPA_DDL_AUTO=validate`. It creates the banner table and registers the two existing images, now stored in Cloudinary. The backend process needs `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET`; the local `.env` file is not loaded automatically. The public `GET /api/store/banners` route shows active banners. Administrators can upload desktop/mobile images, add, edit, hide, reorder, and remove banners through `/api/admin/banners`.
 
+For bank transfer checkout, apply [the bank transfer migration](docs/migrations/2026-12-24-bank-transfer.sql) before running the updated backend against an existing database. It adds the discount snapshot and administrator verification fields without changing historical totals. Bank transfer gives 5% off merchandise after any promo code; delivery is unchanged. Customers receive an order reference and bank details, then send their payment slip via WhatsApp. An administrator must verify the exact amount before accepting the order.
+
 The existing Docker Compose setup is local development configuration with local database credentials. Set `JWT_SECRET` before `docker compose up --build`; checkout remains disabled unless explicitly enabled. The submission demo uses the separate script above.
 
 `PORT` is supplied by Render (local default `8080`). `CORS_ALLOWED_ORIGINS` accepts explicit comma-separated origins. Cloudinary credentials remain on the backend; see [Cloudinary setup](CLOUDINARY_SETUP.md).
 
-Ordering defaults to disabled outside the explicit demo (`CHECKOUT_ENABLED=false`). Enable it only after reviewing the matching frontend, schema, credentials and checkout behaviour. CARD, KOKO and PayHere are not integrated; the retained order flow is COD. Administrator acceptance and cash collection are separate operations.
+Ordering defaults to disabled outside the explicit demo (`CHECKOUT_ENABLED=false`). Enable it only after reviewing the matching frontend, schema, credentials and checkout behaviour. COD and bank transfer are available through checkout; Payzy and PayHere require their separate configured availability settings. Administrator acceptance, bank verification and cash collection are separate operations. Demo startup disables hosted payment providers.
 
 ## Verification
 

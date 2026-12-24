@@ -74,6 +74,10 @@ class PostgresReleaseIntegrationTest {
             statement.execute(storeSettingsMigration); statement.execute(storeSettingsMigration);
             String payhereMigration = Files.readString(Path.of("docs/migrations/2026-12-17-payhere-payments.sql"));
             statement.execute(payhereMigration); statement.execute(payhereMigration);
+            String homepageBannersMigration = Files.readString(Path.of("docs/migrations/2026-12-17-homepage-banners.sql"));
+            statement.execute(homepageBannersMigration); statement.execute(homepageBannersMigration);
+            String bankTransferMigration = Files.readString(Path.of("docs/migrations/2026-12-24-bank-transfer.sql"));
+            statement.execute(bankTransferMigration); statement.execute(bankTransferMigration);
         }
         properties.add("spring.datasource.url", () -> URL);
         properties.add("spring.datasource.username", () -> "sekkin_test");
@@ -150,6 +154,20 @@ class PostgresReleaseIntegrationTest {
         assertEquals(0.0, history.getDeliveryCharge()); assertNull(history.getRequestKeyHash()); assertNull(history.getInventoryReserved());
         User historical = users.findById(900001L).orElseThrow(); assertTrue(historical.isEnabled()); assertEquals(0, historical.getSessionVersion());
         assertEquals(1000.0, jdbc.queryForObject("select price from order_item where id=900001", Double.class));
+    }
+
+    @Test void bannerMigrationSeedsTwoOrderedCloudinaryWebpBannersWithoutDuplicates() {
+        assertEquals(List.of("Payment options", "Beauty brands"),
+                jdbc.queryForList("select title from homepage_banners order by sort_order, id", String.class));
+        assertEquals(2, jdbc.queryForObject("""
+                select count(*) from homepage_banners
+                where active = true and alt_text <> ''
+                  and image_url like 'https://res.cloudinary.com/%/image/upload/%.webp'
+                """, Integer.class));
+        assertEquals(1, jdbc.queryForObject("""
+                select count(*) from pg_indexes where schemaname = 'public'
+                  and tablename = 'homepage_banners' and indexname = 'homepage_banners_active_order_idx'
+                """, Integer.class));
     }
 
     @RepeatedTest(3) void actualPostgresqlRowLocksPreventOversellingTheFinalUnit() throws Exception {

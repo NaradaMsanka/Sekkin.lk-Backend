@@ -57,6 +57,10 @@ public class OrderPlacementService {
         return placeDirectForMethod(key, request, email, "PAYHERE", createPayment);
     }
 
+    public Order placeDirectBankTransfer(String key, DirectOrderRequestDTO request, String email) {
+        return placeDirectForMethod(key, request, email, "BANK_TRANSFER", ignored -> {});
+    }
+
     private Order placeDirectForMethod(String key, DirectOrderRequestDTO request, String email, String expectedMethod, Consumer<Order> createPayment) {
         requireCheckoutEnabled();
         if (!expectedMethod.equals(normalize(request.getPaymentMethod())))
@@ -74,6 +78,7 @@ public class OrderPlacementService {
                 : payhere ? intent + canonical(sandboxPayHere) : intent);
         return place(scope, fingerprint, () -> payzy ? service.createPayzyDirectOrder(request, email, scope, fingerprint, sandboxPayzy)
                 : payhere ? service.createPayHereDirectOrder(request, email, scope, fingerprint, sandboxPayHere)
+                : "BANK_TRANSFER".equals(expectedMethod) ? service.createBankTransferDirectOrder(request, email, scope, fingerprint)
                 : service.createDirectOrder(request, email, scope, fingerprint), createPayment);
     }
 
@@ -87,6 +92,10 @@ public class OrderPlacementService {
 
     public Order placeCartPayHere(String key, CartOrderRequestDTO request, String email, Consumer<Order> createPayment) {
         return placeCartForMethod(key, request, email, "PAYHERE", createPayment);
+    }
+
+    public Order placeCartBankTransfer(String key, CartOrderRequestDTO request, String email) {
+        return placeCartForMethod(key, request, email, "BANK_TRANSFER", ignored -> {});
     }
 
     private Order placeCartForMethod(String key, CartOrderRequestDTO request, String email, String expectedMethod, Consumer<Order> createPayment) {
@@ -112,7 +121,8 @@ public class OrderPlacementService {
         boolean payzy = "PAYZY".equals(expectedMethod);
         boolean payhere = "PAYHERE".equals(expectedMethod);
         String fingerprint = hash(payzy ? intent + canonical("PAYZY", request.getCity(), request.getState(), sandboxPayzy)
-                : payhere ? intent + canonical("PAYHERE", request.getCity(), sandboxPayHere) : intent);
+                : payhere ? intent + canonical("PAYHERE", request.getCity(), sandboxPayHere)
+                : "BANK_TRANSFER".equals(expectedMethod) ? intent + canonical("BANK_TRANSFER") : intent);
         return place(scope, fingerprint, () -> payzy
                 ? service.createPayzyCartOrder(email, request.getShippingAddress(), request.getCouponCode(), request.getExpectedTotal(),
                         scope, fingerprint, request.getCartItems(), request.getCustomerPhone(), request.getCustomerName(),
@@ -120,6 +130,9 @@ public class OrderPlacementService {
                 : payhere ? service.createPayHereCartOrder(email, request.getShippingAddress(), request.getCouponCode(), request.getExpectedTotal(),
                         scope, fingerprint, request.getCartItems(), request.getCustomerPhone(), request.getCustomerName(),
                         request.getCustomerEmail(), request.getPostalCode(), sandboxPayHere)
+                : "BANK_TRANSFER".equals(expectedMethod) ? service.createBankTransferCartOrder(email, request.getShippingAddress(), request.getCouponCode(), request.getExpectedTotal(),
+                        scope, fingerprint, request.getCartItems(), request.getCustomerPhone(), request.getCustomerName(),
+                        request.getCustomerEmail(), request.getPostalCode())
                 : service.createOrder(email, request.getShippingAddress(), request.getCouponCode(), request.getExpectedTotal(),
                         scope, fingerprint, request.getCartItems(), request.getCustomerPhone(), request.getCustomerName(),
                         request.getCustomerEmail(), request.getPostalCode()), createPayment);

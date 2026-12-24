@@ -33,7 +33,7 @@ public class DirectOrderRequestDTO {
     // Each checkout route accepts only its own method; online availability is enforced server-side.
     @NotBlank(message = "Payment method is required")
     @jakarta.validation.constraints.Size(max = 16)
-    @Pattern(regexp = "(?i)\\s*(COD|PAYZY|PAYHERE)\\s*", message = "Unsupported payment method.")
+    @Pattern(regexp = "(?i)\\s*(COD|PAYZY|PAYHERE|BANK_TRANSFER)\\s*", message = "Unsupported payment method.")
     private String paymentMethod;
 
     @jakarta.validation.constraints.Size(max = 80) private String couponCode;

@@ -62,6 +62,7 @@ public class AdminService {
                         && "PAID".equals(o.getPaymentStatus())
                         && (("COD".equals(o.getPaymentMethod()) && o.getCodCollectedAt() != null)
                             || "PAYZY".equals(o.getPaymentMethod())
+                            || ("BANK_TRANSFER".equals(o.getPaymentMethod()) && o.getBankTransferVerifiedAt() != null)
                             || ("PAYHERE".equals(o.getPaymentMethod()) && Boolean.TRUE.equals(o.getInventoryReserved()))))
                 .mapToDouble(Order::getTotalAmount)
                 .sum();

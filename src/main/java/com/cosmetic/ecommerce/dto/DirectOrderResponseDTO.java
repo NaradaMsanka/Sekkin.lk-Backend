@@ -23,6 +23,7 @@ public class DirectOrderResponseDTO {
     private Double subtotal;
     private Double totalAmount;
     private Double discountAmount;
+    private Double bankTransferDiscount;
     private Double couponDiscount;
     private String couponCode;
     private java.math.BigDecimal couponPercentage;

@@ -14,11 +14,15 @@ public final class OrderPricing {
 
     public record Line(Product product, Integer quantity) {}
     public record PromotionRule(String code, BigDecimal percentage, Set<Long> productIds) {}
-    public record Totals(BigDecimal subtotal, BigDecimal productSavings, BigDecimal couponDiscount,
+    public record Totals(BigDecimal subtotal, BigDecimal productSavings, BigDecimal couponDiscount, BigDecimal bankTransferDiscount,
                          BigDecimal deliveryCharge, BigDecimal total, String couponCode, BigDecimal couponPercentage) {
-        public BigDecimal savings() { return productSavings.add(couponDiscount); }
+        public Totals(BigDecimal subtotal, BigDecimal productSavings, BigDecimal couponDiscount,
+                BigDecimal deliveryCharge, BigDecimal total, String couponCode, BigDecimal couponPercentage) {
+            this(subtotal, productSavings, couponDiscount, BigDecimal.ZERO.setScale(2), deliveryCharge, total, couponCode, couponPercentage);
+        }
+        public BigDecimal savings() { return productSavings.add(couponDiscount).add(bankTransferDiscount); }
         /** Merchandise after the coupon, before the one per-order delivery charge. */
-        public BigDecimal merchandisePayable() { return subtotal.subtract(couponDiscount); }
+        public BigDecimal merchandisePayable() { return subtotal.subtract(couponDiscount).subtract(bankTransferDiscount); }
     }
 
     public static BigDecimal unitPrice(Product product) {
@@ -35,6 +39,10 @@ public final class OrderPricing {
     }
 
     public static Totals calculate(List<Line> lines, PromotionRule promotion, boolean deliveryFeeEnabled) {
+        return calculate(lines, promotion, deliveryFeeEnabled, false);
+    }
+
+    public static Totals calculate(List<Line> lines, PromotionRule promotion, boolean deliveryFeeEnabled, boolean bankTransfer) {
         if (lines == null || lines.isEmpty()) throw new IllegalArgumentException("Cannot place order. Cart is empty.");
         BigDecimal subtotal = BigDecimal.ZERO;
         BigDecimal productSavings = BigDecimal.ZERO;
@@ -58,9 +66,10 @@ public final class OrderPricing {
         }
         // Promotions affect selected merchandise only. Delivery is never discounted.
         BigDecimal merchandisePayable = money(subtotal.subtract(discount));
+        BigDecimal bankDiscount = bankTransfer ? money(merchandisePayable.multiply(new BigDecimal("0.05"))) : ZERO_DELIVERY_CHARGE;
         BigDecimal delivery = deliveryFeeEnabled ? DELIVERY_CHARGE : ZERO_DELIVERY_CHARGE;
-        return new Totals(money(subtotal), money(productSavings), money(discount), delivery,
-                merchandisePayable.add(delivery), promotion == null ? null : promotion.code(), promotion == null ? null : promotion.percentage());
+        return new Totals(money(subtotal), money(productSavings), money(discount), bankDiscount, delivery,
+                merchandisePayable.subtract(bankDiscount).add(delivery), promotion == null ? null : promotion.code(), promotion == null ? null : promotion.percentage());
     }
 
     private static BigDecimal money(BigDecimal value) { return value.setScale(2, RoundingMode.HALF_UP); }
