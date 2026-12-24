@@ -52,6 +52,22 @@ class CloudinaryServiceTest {
         server.verify();
     }
 
+    @Test void bannerUploadUsesBannerFolderAndCannotBeMistakenForProductImage() {
+        server.expect(requestTo("https://api.cloudinary.com/v1_1/test/image/upload"))
+                .andRespond(request -> {
+                    String body = request.getBody().toString();
+                    var id = Pattern.compile("sekkinlk/banners/[0-9a-f-]{36}").matcher(body);
+                    assertTrue(id.find());
+                    return withSuccess("{\"secure_url\":\"https://res.cloudinary.com/test/image/upload/v1/"
+                            + id.group() + ".webp\"}", MediaType.APPLICATION_JSON).createResponse(request);
+                });
+        Map<String, String> result = service.uploadBanner(image());
+        assertTrue(result.get("publicId").startsWith("sekkinlk/banners/"));
+        assertEquals(result.get("publicId"), service.managedBannerPublicId(result.get("url")).orElseThrow());
+        assertTrue(service.managedPublicId(result.get("url")).isEmpty());
+        server.verify();
+    }
+
     private String field(String multipart, String name) {
         var matcher = Pattern.compile("name=\"" + name + "\"[^\\r\\n]*\\r\\n(?:[^\\r\\n]+\\r\\n)*\\r\\n([^\\r\\n]+)")
                 .matcher(multipart);
