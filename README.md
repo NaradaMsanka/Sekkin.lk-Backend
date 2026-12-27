@@ -33,6 +33,8 @@ See [the demo and submission guide](docs/DEMO_SUBMISSION.md) for the walkthrough
 
 If bank transfer checkout fails and the admin banner list cannot load, follow the [checkout and banner release guide](docs/CHECKOUT_BANNERS_RELEASE.md). It covers the required migrations, backend release and read-only route checks.
 
+The [payment release review](docs/PAYMENT_RELEASE_READINESS.md) records bank transfer verification, gateway fixes, test results and the remaining live-release and business-approval requirements.
+
 Use [.env.example](.env.example) as a variable checklist. Spring Boot does **not** automatically load that file: set the values in your IDE or process/hosting environment. A private server-only `JWT_SECRET` of at least 32 bytes is required. No production administrator or default signing secret is supplied.
 
 Run `./mvnw spring-boot:run` (Windows: `.\mvnw.cmd spring-boot:run`) after configuring the database. For an explicitly disposable local database, `JPA_DDL_AUTO=update` can create the initial schema. Existing databases default to validation.

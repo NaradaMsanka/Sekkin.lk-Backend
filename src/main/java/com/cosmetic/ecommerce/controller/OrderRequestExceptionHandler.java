@@ -9,7 +9,9 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Map;
 
-@RestControllerAdvice(assignableTypes = OrderController.class)
+@RestControllerAdvice(assignableTypes = {OrderController.class, AdminController.class,
+        com.cosmetic.ecommerce.payhere.PayHerePaymentController.class,
+        com.cosmetic.ecommerce.payzy.PayzyPaymentController.class})
 public class OrderRequestExceptionHandler {
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<Map<String, String>> handleStatus(ResponseStatusException exception) {

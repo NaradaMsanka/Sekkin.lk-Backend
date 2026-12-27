@@ -21,6 +21,12 @@ $delivery = Read-Route '/api/store/delivery-fee'
 Write-Output "GET /api/store/delivery-fee -> HTTP $($delivery.Status)"
 if ($delivery.Status -ne 200) { $failedChecks++ }
 
+$bankAvailability = Read-Route '/api/payments/bank-transfer/availability'
+$bankAvailable = $false
+try { $bankAvailable = ($bankAvailability.Content | ConvertFrom-Json).available -eq $true } catch { }
+Write-Output "GET /api/payments/bank-transfer/availability -> HTTP $($bankAvailability.Status), available: $bankAvailable"
+if ($bankAvailability.Status -ne 200 -or -not $bankAvailable) { $failedChecks++ }
+
 $banners = Read-Route '/api/store/banners'
 Write-Output "GET /api/store/banners -> HTTP $($banners.Status)"
 if ($banners.Status -ne 200 -or -not $banners.Content.TrimStart().StartsWith('[')) { $failedChecks++ }

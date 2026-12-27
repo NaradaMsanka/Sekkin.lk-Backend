@@ -162,6 +162,52 @@ class OrderConcurrencyPersistenceTest {
         assertEquals(0, tx(() -> carts.findByUserEmail(user.getEmail()).orElseThrow().getItems().size()));
     }
 
+    @Test void concurrentBankTransferRetriesCreateOneDiscountedUnpaidOrder() throws Exception {
+        Product product = product(2); DirectOrderRequestDTO request = request(product);
+        request.setPaymentMethod("BANK_TRANSFER"); request.setExpectedTotal(new BigDecimal("1350.00"));
+        String key = UUID.randomUUID().toString(); long before = orders.count();
+        List<Object> results = simultaneously(
+                () -> placement.placeDirectBankTransfer(key, request, checkoutUser.getEmail()),
+                () -> placement.placeDirectBankTransfer(key, request, checkoutUser.getEmail()));
+        assertTrue(results.stream().allMatch(Order.class::isInstance));
+        Order created = (Order) results.getFirst();
+        assertEquals(created.getId(), ((Order) results.get(1)).getId());
+        assertEquals(before + 1, orders.count());
+        assertEquals(1, products.findById(product.getId()).orElseThrow().getStockQuantity());
+        assertEquals(1350.0, created.getTotalAmount()); assertEquals(50.0, created.getBankTransferDiscount());
+        assertEquals("PENDING", created.getPaymentStatus()); assertEquals(400.0, created.getDeliveryCharge());
+        tx(() -> { Product changed = products.findByIdForUpdate(product.getId()).orElseThrow(); changed.setPrice(new BigDecimal("2000")); return products.save(changed); });
+        Order replay = placement.placeDirectBankTransfer(key, request, checkoutUser.getEmail());
+        assertEquals(created.getId(), replay.getId()); assertEquals(1350.0, replay.getTotalAmount());
+    }
+
+    @Test void bankTransferCartRetryWorksAfterItsPurchasedCartHasBeenCleared() {
+        User user = account(); Product product = product(2); CartOrderRequestDTO request = cartRequest(user, product);
+        request.setExpectedTotal(new BigDecimal("1350.00")); String key = UUID.randomUUID().toString();
+        Order first = placement.placeCartBankTransfer(key, request, user.getEmail());
+        Order replay = placement.placeCartBankTransfer(key, request, user.getEmail());
+        assertEquals(first.getId(), replay.getId()); assertEquals(1350.0, first.getTotalAmount());
+        assertEquals("BANK_TRANSFER", first.getPaymentMethod()); assertEquals("PENDING", first.getPaymentStatus());
+        assertEquals(50.0, first.getBankTransferDiscount());
+        assertEquals(0, tx(() -> carts.findByUserEmail(user.getEmail()).orElseThrow().getItems().size()));
+        assertEquals(1, products.findById(product.getId()).orElseThrow().getStockQuantity());
+    }
+
+    @Test void concurrentBankVerificationPreservesOneStatementAudit() throws Exception {
+        Product product = product(2); DirectOrderRequestDTO request = request(product);
+        request.setPaymentMethod("BANK_TRANSFER"); request.setExpectedTotal(new BigDecimal("1350.00"));
+        Order created = placement.placeDirectBankTransfer(UUID.randomUUID().toString(), request, checkoutUser.getEmail());
+        List<Object> results = simultaneously(
+                () -> service.verifyBankTransfer(created.getId(), new BigDecimal("1350"), "statement-bank", "first-admin@example.test"),
+                () -> service.verifyBankTransfer(created.getId(), new BigDecimal("1350"), "statement-bank", "second-admin@example.test"));
+        assertTrue(results.stream().allMatch(Order.class::isInstance));
+        Order saved = orders.findById(created.getId()).orElseThrow();
+        assertEquals("PAID", saved.getPaymentStatus()); assertEquals("PENDING", saved.getStatus());
+        assertNotNull(saved.getBankTransferVerifiedAt()); assertEquals("statement-bank", saved.getBankTransferReference());
+        assertTrue(Set.of("first-admin@example.test", "second-admin@example.test").contains(saved.getBankTransferVerifiedBy()));
+        assertEquals(1, products.findById(product.getId()).orElseThrow().getStockQuantity());
+    }
+
     @Test void cartSavesEnteredDeliveryDetailsAndKeepsAccountOwnership() {
         User user = account(); Product product = product(2); CartOrderRequestDTO request = cartRequest(user, product);
         request.setCustomerName("Delivery recipient"); request.setCustomerEmail("recipient@example.test");

@@ -197,12 +197,15 @@ public class PayHerePaymentService {
     private Long applyNotification(String merchantId, String merchantOrderId, BigDecimal reportedAmount,
                                    String reportedCurrency, int statusCode, String payherePaymentId,
                                    String method, String statusMessage) {
-        PayHerePayment payment = payments.findByMerchantOrderIdForUpdate(merchantOrderId).orElse(null);
-        if (payment == null) {
+        // Match cart cleanup's order -> payment lock order. Read only the scalar ID before locking.
+        Long orderId = payments.findOrderIdByMerchantOrderId(merchantOrderId).orElse(null);
+        if (orderId == null) {
             log.warn("Ignoring verified PayHere notification for unknown order reference {}", merchantOrderId);
             return null;
         }
-        Order order = orderRepository.findByIdForUpdate(payment.getOrderId()).orElse(null);
+        Order order = orderRepository.findByIdForUpdate(orderId).orElse(null);
+        PayHerePayment payment = payments.findByMerchantOrderIdForUpdate(merchantOrderId).orElse(null);
+        if (payment == null) return null;
         if (order == null || !"PAYHERE".equals(order.getPaymentMethod())) {
             log.warn("Ignoring PayHere notification for non-PayHere order {}", payment.getOrderId());
             return null;
@@ -210,11 +213,32 @@ public class PayHerePaymentService {
 
         LocalDateTime now = utcNow();
         payment.setLastNotifiedAt(now);
-        if (method != null) payment.setPayhereMethod(method);
-        if (statusMessage != null) payment.setPayhereStatusMessage(statusMessage);
+
+        // An older success, failure or pending notification cannot resolve a recorded chargeback.
+        if ("CHARGEDBACK".equals(payment.getPaymentStatus())) {
+            payments.save(payment);
+            return null;
+        }
 
         // Chargeback (-3) must always be recorded even after PAID.
         if (statusCode == -3) {
+            if (!payment.getMerchantId().equals(merchantId) || !payment.getCurrency().equalsIgnoreCase(reportedCurrency)
+                    || reportedAmount.compareTo(payment.getExpectedAmount()) != 0
+                    || payherePaymentId == null || payherePaymentId.length() > 160
+                    || (payment.getPayherePaymentId() != null && !payment.getPayherePaymentId().equals(payherePaymentId))) {
+                flagReview(order, payment, "CHARGEBACK_DETAILS_MISMATCH");
+                return null;
+            }
+            PayHerePayment existingOwner = payments.findByPayherePaymentId(payherePaymentId).orElse(null);
+            if (existingOwner != null && !existingOwner.getId().equals(payment.getId())) {
+                flagReview(order, payment, "CROSS_ORDER_PROVIDER_REFERENCE");
+                return null;
+            }
+            if (payment.isSandbox()) {
+                flagReview(order, payment, "SANDBOX_PAYMENT_NO_FULFILLMENT");
+                return null;
+            }
+            payment.setPayherePaymentId(payherePaymentId);
             payment.setPayhereStatusCode(-3);
             payment.setPaymentStatus("CHARGEDBACK");
             payment.setVerificationIssue("CHARGEDBACK");
@@ -229,10 +253,13 @@ public class PayHerePaymentService {
             if (statusCode == 2 && payherePaymentId != null && payment.getPayherePaymentId() != null
                     && !payment.getPayherePaymentId().equals(payherePaymentId)) {
                 payment.setVerificationIssue("MULTIPLE_SUCCESSES");
-                payments.save(payment);
             }
+            payments.save(payment);
             return payment.getOrderId();
         }
+
+        if (method != null) payment.setPayhereMethod(method);
+        if (statusMessage != null) payment.setPayhereStatusMessage(statusMessage);
 
         if (statusCode == 0) {
             payment.setPayhereStatusCode(0);
@@ -304,8 +331,8 @@ public class PayHerePaymentService {
     }
 
     private void flagReview(Order order, PayHerePayment payment, String issue) {
-        payment.setVerificationIssue(issue);
-        if (!"PAID".equals(payment.getPaymentStatus())) {
+        if (!"CHARGEDBACK".equals(payment.getPaymentStatus())) payment.setVerificationIssue(issue);
+        if (!Set.of("PAID", "CHARGEDBACK").contains(payment.getPaymentStatus())) {
             payment.setPaymentStatus("REVIEW");
             order.setPaymentStatus("REVIEW");
         }

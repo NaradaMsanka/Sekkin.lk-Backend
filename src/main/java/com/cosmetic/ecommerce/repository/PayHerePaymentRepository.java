@@ -14,6 +14,9 @@ public interface PayHerePaymentRepository extends JpaRepository<PayHerePayment, 
 
     Optional<PayHerePayment> findByMerchantOrderId(String merchantOrderId);
 
+    @Query("SELECT p.orderId FROM PayHerePayment p WHERE p.merchantOrderId = :merchantOrderId")
+    Optional<Long> findOrderIdByMerchantOrderId(@Param("merchantOrderId") String merchantOrderId);
+
     Optional<PayHerePayment> findByPayherePaymentId(String payherePaymentId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

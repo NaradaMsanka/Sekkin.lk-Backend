@@ -91,6 +91,7 @@ class PayHerePaymentServiceTest {
         payment.setCartCheckout(true);
 
         when(payments.findByMerchantOrderIdForUpdate(REF)).thenReturn(Optional.of(payment));
+        when(payments.findOrderIdByMerchantOrderId(REF)).thenReturn(Optional.of(99L));
         when(payments.findByOrderId(99L)).thenReturn(Optional.of(payment));
         when(payments.findByOrderIdForUpdate(99L)).thenReturn(Optional.of(payment));
         when(payments.findByPayherePaymentId(any())).thenReturn(Optional.empty());
@@ -226,5 +227,60 @@ class PayHerePaymentServiceTest {
         } finally {
             org.springframework.security.core.context.SecurityContextHolder.clearContext();
         }
+    }
+
+    @Test void delayedSuccessAndOtherNotificationsCannotUndoAChargeback() {
+        service.handleNotification(signedWebhook("2900.00", "LKR", "2", "32002501"));
+        var verifiedAt = payment.getVerifiedAt();
+        service.handleNotification(signedWebhook("2900.00", "LKR", "-3", "32002501"));
+        for (String code : java.util.List.of("2", "0", "-1", "-2", "-3")) {
+            service.handleNotification(signedWebhook("2900.00", "LKR", code, "32002501"));
+            assertEquals("CHARGEDBACK", payment.getPaymentStatus());
+            assertEquals("CHARGEDBACK", order.getPaymentStatus());
+            assertEquals("CHARGEDBACK", payment.getVerificationIssue());
+            assertEquals(-3, payment.getPayhereStatusCode());
+            assertEquals(verifiedAt, payment.getVerifiedAt());
+        }
+        service.handleNotification(signedWebhook("1.00", "USD", "2", "different-payment"));
+        assertEquals("CHARGEDBACK", payment.getPaymentStatus());
+        verify(carts, times(1)).removePurchasedQuantities(anyString(), anyMap());
+    }
+
+    @Test void chargebackWithDifferentFinancialDetailsDoesNotReplaceKnownSettlement() {
+        service.handleNotification(signedWebhook("2900.00", "LKR", "2", "32002501"));
+        for (var webhook : java.util.List.of(
+                signedWebhook("2900.00", "LKR", "-3", "different-payment"),
+                signedWebhook("1.00", "LKR", "-3", "32002501"),
+                signedWebhook("2900.00", "USD", "-3", "32002501"))) {
+            service.handleNotification(webhook);
+            assertEquals("PAID", payment.getPaymentStatus());
+            assertEquals("PAID", order.getPaymentStatus());
+            assertEquals("32002501", payment.getPayherePaymentId());
+            assertEquals("CHARGEBACK_DETAILS_MISMATCH", payment.getVerificationIssue());
+        }
+    }
+
+    @Test void staleFailedCallbackPreservesSuccessfulPaymentMetadata() {
+        service.handleNotification(signedWebhook("2900.00", "LKR", "2", "32002501"));
+        var verifiedAt = payment.getVerifiedAt();
+        var originalMessage = payment.getPayhereStatusMessage();
+        var failed = signedWebhook("2900.00", "LKR", "-2", "failed-attempt");
+        failed.put("method", "MASTER"); failed.put("status_message", "Payment failed");
+        service.handleNotification(failed);
+        assertEquals("PAID", payment.getPaymentStatus());
+        assertEquals("VISA", payment.getPayhereMethod());
+        assertEquals(originalMessage, payment.getPayhereStatusMessage());
+        assertEquals("32002501", payment.getPayherePaymentId());
+        assertEquals(verifiedAt, payment.getVerifiedAt());
+        assertNull(payment.getVerificationIssue());
+    }
+
+    @Test void chargebackForAnotherOrdersTransactionRequiresReview() {
+        PayHerePayment other = new PayHerePayment(); ReflectionTestUtils.setField(other, "id", 88L);
+        when(payments.findByPayherePaymentId("32002501")).thenReturn(Optional.of(other));
+        service.handleNotification(signedWebhook("2900.00", "LKR", "-3", "32002501"));
+        assertEquals("REVIEW", payment.getPaymentStatus());
+        assertEquals("CROSS_ORDER_PROVIDER_REFERENCE", payment.getVerificationIssue());
+        verifyNoInteractions(carts);
     }
 }

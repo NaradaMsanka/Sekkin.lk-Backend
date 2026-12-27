@@ -134,4 +134,18 @@ class BankTransferOrderTest {
         assertEquals("statement-2", order.getBankTransferReference());
         verify(orders, never()).save(any());
     }
+
+    @Test void unreservedHistoricalBankOrdersRequireReviewBeforePaymentVerification() {
+        for (Boolean reserved : new Boolean[]{null, false}) {
+            Order order = new Order(); order.setId(8L); order.setPaymentMethod("BANK_TRANSFER");
+            order.setPaymentStatus("PENDING"); order.setStatus("PENDING"); order.setTotalAmount(5910.0);
+            order.setInventoryReserved(reserved);
+            when(orders.findByIdForUpdate(8L)).thenReturn(Optional.of(order));
+            assertEquals(409, assertThrows(ResponseStatusException.class,
+                    () -> service.verifyBankTransfer(8L, new BigDecimal("5910.00"), "statement-8", "admin@example.test"))
+                    .getStatusCode().value());
+            assertEquals("PENDING", order.getPaymentStatus()); assertNull(order.getBankTransferVerifiedAt());
+        }
+        verify(orders, never()).save(any());
+    }
 }

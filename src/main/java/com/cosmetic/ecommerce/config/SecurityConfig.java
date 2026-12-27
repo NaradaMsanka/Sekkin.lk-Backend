@@ -109,6 +109,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/payments/payzy/availability").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/payments/payzy/return").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/payments/payhere/availability").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/payments/bank-transfer/availability").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/payments/payhere/notify").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/payments/payhere/checkout/cart",
                                 "/api/payments/payhere/checkout/direct")

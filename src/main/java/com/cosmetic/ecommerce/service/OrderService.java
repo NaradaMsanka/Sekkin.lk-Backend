@@ -324,6 +324,8 @@ public class OrderService {
         if ("PAID".equals(order.getPaymentStatus()) && order.getBankTransferVerifiedAt() != null
                 && reference.equals(order.getBankTransferReference())) return order;
         if (!"PENDING".equals(order.getStatus())) throw conflict("Only a pending bank transfer order can be verified");
+        if (!Boolean.TRUE.equals(order.getInventoryReserved()))
+            throw conflict("Inventory reservation needs manual review before verifying this bank transfer");
         if (!"PENDING".equals(order.getPaymentStatus())) throw conflict("Payment state needs manual review");
         order.setPaymentStatus("PAID"); order.setBankTransferVerifiedAt(LocalDateTime.now());
         order.setBankTransferVerifiedBy(operator); order.setBankTransferReference(reference);
