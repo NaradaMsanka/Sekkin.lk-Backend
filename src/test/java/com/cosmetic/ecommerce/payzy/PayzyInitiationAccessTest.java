@@ -1,6 +1,7 @@
 package com.cosmetic.ecommerce.payzy;
 
 import com.cosmetic.ecommerce.repository.PaymentTransactionRepository;
+import com.cosmetic.ecommerce.security.HostedCheckoutStatus;
 import com.cosmetic.ecommerce.service.OrderService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -28,7 +29,7 @@ class PayzyInitiationAccessTest {
     }
 
     @Test void availabilityIsScopedToCurrentAccountAndTemporarySetting() {
-        when(properties.isConfiguredForInitiation()).thenReturn(true);
+        when(properties.initiationStatus()).thenReturn(HostedCheckoutStatus.AVAILABLE);
         when(properties.isAdminOnly()).thenReturn(true);
         assertFalse(service.isAvailableFor(null));
         assertFalse(service.isAvailableFor(account("buyer@example.test", "USER")));
@@ -36,10 +37,14 @@ class PayzyInitiationAccessTest {
         when(properties.isAdminOnly()).thenReturn(false);
         assertTrue(service.isAvailableFor(account("buyer@example.test", "USER")));
         assertFalse(service.isAvailableFor(null));
+        when(properties.initiationStatus()).thenReturn(HostedCheckoutStatus.INVALID_URLS);
+        assertEquals(HostedCheckoutStatus.UNAVAILABLE, service.availabilityFor(account("buyer@example.test", "USER")));
+        assertEquals(HostedCheckoutStatus.INVALID_URLS, service.availabilityFor(account("admin@example.test", "ADMIN")));
     }
 
     @Test void customerAndGuestCannotReachCartDirectOrLegacyInitiation() {
         when(properties.isConfiguredForInitiation()).thenReturn(true);
+        when(properties.initiationStatus()).thenReturn(HostedCheckoutStatus.AVAILABLE);
         when(properties.isAdminOnly()).thenReturn(true);
         SecurityContextHolder.getContext().setAuthentication(account("buyer@example.test", "USER"));
         assertEquals(HttpStatus.FORBIDDEN, assertThrows(ResponseStatusException.class,
@@ -58,6 +63,7 @@ class PayzyInitiationAccessTest {
 
     @Test void principalCannotBeSubstitutedForAnotherAccount() {
         when(properties.isConfiguredForInitiation()).thenReturn(true);
+        when(properties.initiationStatus()).thenReturn(HostedCheckoutStatus.AVAILABLE);
         when(properties.isAdminOnly()).thenReturn(true);
         SecurityContextHolder.getContext().setAuthentication(account("admin@example.test", "ADMIN"));
         assertEquals(HttpStatus.FORBIDDEN, assertThrows(ResponseStatusException.class,

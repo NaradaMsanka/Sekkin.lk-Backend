@@ -1,5 +1,6 @@
 package com.cosmetic.ecommerce.payhere;
 
+import com.cosmetic.ecommerce.security.HostedCheckoutStatus;
 import com.cosmetic.ecommerce.dto.CartOrderRequestDTO;
 import com.cosmetic.ecommerce.dto.DirectOrderRequestDTO;
 import jakarta.validation.Valid;
@@ -24,15 +25,16 @@ public class PayHerePaymentController {
         this.properties = properties;
     }
 
-    public record Availability(boolean available, boolean sandbox) {}
+    public record Availability(boolean available, boolean sandbox, HostedCheckoutStatus reason) {}
 
     @GetMapping("/availability")
     public ResponseEntity<Availability> availability(Authentication authentication) {
-        boolean available = payments.isAvailableFor(authentication);
+        HostedCheckoutStatus status = payments.availabilityFor(authentication);
+        boolean available = status == HostedCheckoutStatus.AVAILABLE;
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .header(HttpHeaders.VARY, HttpHeaders.AUTHORIZATION)
-                .body(new Availability(available, available && properties.isSandbox()));
+                .body(new Availability(available, available && properties.isSandbox(), available ? null : status));
     }
 
     @PostMapping("/checkout/cart")

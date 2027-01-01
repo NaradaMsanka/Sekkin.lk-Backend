@@ -9,7 +9,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import com.cosmetic.ecommerce.security.HostedCheckoutStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -60,9 +60,12 @@ public class PayzyPaymentService {
     public boolean isAvailable() { return properties.isConfiguredForInitiation(); }
 
     /** Availability is scoped to the authenticated account, never to a browser-stored role. */
+    public HostedCheckoutStatus availabilityFor(Authentication authentication) {
+        return HostedCheckoutStatus.forAccount(authentication, properties.isAdminOnly(), properties.initiationStatus());
+    }
+
     public boolean isAvailableFor(Authentication authentication) {
-        return isAvailable() && isAuthenticatedAccount(authentication)
-                && (!properties.isAdminOnly() || hasAdminAuthority(authentication));
+        return availabilityFor(authentication) == HostedCheckoutStatus.AVAILABLE;
     }
 
     public CheckoutStart checkoutCart(String key, CartOrderRequestDTO request, String email) {
@@ -322,18 +325,10 @@ public class PayzyPaymentService {
         if (!isAvailable()) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                 "Payzy checkout is unavailable. Use cash on delivery.");
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (!isAuthenticatedAccount(authentication))
+        if (!HostedCheckoutStatus.signedIn(authentication))
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication required");
         if (!authentication.getName().equals(email) || !isAvailableFor(authentication))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Payzy checkout is unavailable for this account");
     }
 
-    private static boolean isAuthenticatedAccount(Authentication authentication) {
-        return authentication != null && authentication.isAuthenticated()
-                && !(authentication instanceof AnonymousAuthenticationToken);
-    }
-
-    private static boolean hasAdminAuthority(Authentication authentication) {
-        return authentication.getAuthorities().stream().anyMatch(authority -> "ADMIN".equals(authority.getAuthority()));
-    }
 }

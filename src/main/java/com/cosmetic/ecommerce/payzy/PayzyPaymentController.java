@@ -1,5 +1,6 @@
 package com.cosmetic.ecommerce.payzy;
 
+import com.cosmetic.ecommerce.security.HostedCheckoutStatus;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import org.springframework.http.ResponseEntity;
@@ -31,14 +32,15 @@ public class PayzyPaymentController {
         this.payments = payments; this.returns = returns; this.properties = properties;
     }
 
-    public record Availability(boolean available, String testMode) {}
+    public record Availability(boolean available, String testMode, HostedCheckoutStatus reason) {}
     public record Initiation(@NotNull @Min(1) Long orderId) {}
 
     @GetMapping("/availability")
     public ResponseEntity<Availability> availability(Authentication authentication) {
-        boolean available = payments.isAvailableFor(authentication);
+        HostedCheckoutStatus status = payments.availabilityFor(authentication);
+        boolean available = status == HostedCheckoutStatus.AVAILABLE;
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).header(HttpHeaders.VARY, HttpHeaders.AUTHORIZATION)
-                .body(new Availability(available, available ? properties.getTestMode() : null));
+                .body(new Availability(available, available ? properties.getTestMode() : null, available ? null : status));
     }
 
     @PostMapping("/initiate")

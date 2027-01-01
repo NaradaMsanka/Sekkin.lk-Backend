@@ -5,6 +5,7 @@ import com.cosmetic.ecommerce.config.SecurityConfig;
 import com.cosmetic.ecommerce.controller.RequestValidationAdvice;
 import com.cosmetic.ecommerce.entity.User;
 import com.cosmetic.ecommerce.repository.UserRepository;
+import com.cosmetic.ecommerce.security.HostedCheckoutStatus;
 import com.cosmetic.ecommerce.util.JwtUtil;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,16 +44,14 @@ class PayHereSecurityTest {
 
     @Test void availabilityAndCheckoutRoutesEnforceAuthentication() throws Exception {
         when(properties.isSandbox()).thenReturn(true);
-        when(payments.isAvailableFor(any())).thenAnswer(inv -> {
-            var auth = (org.springframework.security.core.Authentication) inv.getArgument(0);
-            return auth != null && auth.isAuthenticated()
-                    && !(auth instanceof org.springframework.security.authentication.AnonymousAuthenticationToken);
-        });
+        when(payments.availabilityFor(any())).thenAnswer(inv ->
+                HostedCheckoutStatus.forAccount(inv.getArgument(0), false, HostedCheckoutStatus.AVAILABLE));
 
         mvc.perform(get("/api/payments/payhere/availability"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", "no-store"))
-                .andExpect(jsonPath("$.available").value(false));
+                .andExpect(jsonPath("$.available").value(false))
+                .andExpect(jsonPath("$.reason").value("SIGN_IN_REQUIRED"));
 
         when(users.findByEmail("buyer@example.test")).thenReturn(user("buyer@example.test", "USER"));
         String token = "Bearer " + jwt.generateToken("buyer@example.test", "USER");
@@ -69,6 +68,31 @@ class PayHereSecurityTest {
 
         mvc.perform(get("/api/payments/payhere/orders/1/status"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test void onlyCurrentAdminsSeeConfigurationIssuesAndMayInitiate() throws Exception {
+        when(properties.isAdminOnly()).thenReturn(true);
+        when(payments.availabilityFor(any())).thenAnswer(inv ->
+                HostedCheckoutStatus.forAccount(inv.getArgument(0), true, HostedCheckoutStatus.CREDENTIALS_MISSING));
+        var account = user("admin@example.test", "ADMIN");
+        when(users.findByEmail(account.getEmail())).thenReturn(account);
+        String token = "Bearer " + jwt.generateToken(account.getEmail(), "ADMIN");
+        String url = "/api/payments/payhere/availability";
+        mvc.perform(get(url).header("Authorization", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.available").value(false))
+                .andExpect(jsonPath("$.reason").value("CREDENTIALS_MISSING"))
+                .andExpect(header().stringValues("Vary", org.hamcrest.Matchers.hasItem("Authorization")));
+        account.setRole("USER");
+        mvc.perform(get(url).header("Authorization", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.reason").value("ADMIN_ONLY"));
+        for (String path : java.util.List.of("cart", "direct")) {
+            mvc.perform(post("/api/payments/payhere/checkout/" + path).header("Authorization", token)
+                            .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                    .andExpect(status().isForbidden());
+        }
+        account.setSessionVersion(1);
+        mvc.perform(get(url).header("Authorization", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.reason").value("SIGN_IN_REQUIRED"));
     }
 
     @Test void notifyWebhookIsPublicWithoutJwtAndReturnsBadRequestOnInvalidSignature() throws Exception {

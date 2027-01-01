@@ -4,7 +4,7 @@ Updated 2026-12-13. **Local implementation is ready for administrator-only provi
 
 ## Implemented contract
 
-- Cart and Buy Now use signed-in account ownership, UUIDv4 `Idempotency-Key`, server pricing, and a single durable Payzy payment attempt. When `PAYZY_ADMIN_ONLY=true` (the default), only a server-authenticated administrator may initiate either Payzy checkout path; the backend availability response is account-specific. This gate is separate from `PAYZY_ENABLED` and `PAYZY_TEST_MODE`. The merchant `x_order_id` is a fresh `SK-` UUID, stored before any Payzy request. A retry with the same request returns the existing attempt; an uncertain checkout POST is never repeated automatically.
+- Cart and Buy Now use signed-in account ownership, UUIDv4 `Idempotency-Key`, server pricing, and a single durable Payzy payment attempt. Signed-in customers can initiate either Payzy checkout path by default. Setting `PAYZY_ADMIN_ONLY=true` limits both paths to administrators. This gate is separate from `PAYZY_ENABLED` and `PAYZY_TEST_MODE`. The merchant `x_order_id` is a fresh `SK-` UUID, stored before any Payzy request. A retry with the same request returns the existing attempt. An uncertain checkout POST is never repeated automatically.
 - The signed request snapshot stores the exact submitted field strings, canonical string, signature, `x_amount`, `x_freight`, shop ID, and `x_test_mode`. `x_amount` is discounted merchandise, `x_freight` is LKR 400.00, and the customer total is their sum. The HMAC-SHA256 Base64 serializer is a **candidate from the published field list**, not a provider accepted test vector.
 - The backend POSTs JSON to the configured Custom Web checkout endpoint, accepts only a top-level `url` or `data.url`, and returns that URL to React only after exact HTTPS host allowlist validation. This response shape and hosted domain require a provider sandbox observation.
 - `GET /api/payments/payzy/return` reads the raw query once to preserve Base64 `+`, rejects duplicate or missing parameters, and redirects with only an internal order ID. `response_code=00` triggers a status lookup but never marks an order paid. The inconsistent published browser HMAC example is not used as payment proof.
@@ -35,7 +35,7 @@ Set these on the backend process. Spring Boot does **not** read a bare `.env` fi
 | --- | --- |
 | `CHECKOUT_ENABLED` | Existing global ordering gate; keep its approved COD value |
 | `PAYZY_ENABLED` | `false`; enable only for controlled provider testing, then live activation |
-| `PAYZY_ADMIN_ONLY` | `true`; only authenticated administrators may initiate Payzy Cart or Buy Now. Set `false` only after testing to allow signed-in customers, then recreate/restart the backend so availability refreshes. Independent of `PAYZY_ENABLED` and `PAYZY_TEST_MODE`. |
+| `PAYZY_ADMIN_ONLY` | Defaults to `false` for signed-in customers. Restart or recreate the backend after changing it. Independent of `PAYZY_ENABLED` and `PAYZY_TEST_MODE`. |
 | `PAYZY_SHOP_ID` | `1838` |
 | `PAYZY_SHOP_SECRET` | Private active replacement credential in VPS secret storage; never Git or browser |
 | `PAYZY_TEST_MODE` | `on` for sandbox, `off` only for approved live checkout |

@@ -35,6 +35,8 @@ If bank transfer checkout fails and the admin banner list cannot load, follow th
 
 The [payment release review](docs/PAYMENT_RELEASE_READINESS.md) records bank transfer verification, gateway fixes, test results and the remaining live-release and business-approval requirements.
 
+For intermittent PayHere or Payzy availability, use the [admin checkout troubleshooting guide](docs/HOSTED_PAYMENT_AVAILABILITY.md). It covers the status messages, backend settings and release checks for both gateways.
+
 Use [.env.example](.env.example) as a variable checklist. Spring Boot does **not** automatically load that file: set the values in your IDE or process/hosting environment. A private server-only `JWT_SECRET` of at least 32 bytes is required. No production administrator or default signing secret is supplied.
 
 Run `./mvnw spring-boot:run` (Windows: `.\mvnw.cmd spring-boot:run`) after configuring the database. For an explicitly disposable local database, `JPA_DDL_AUTO=update` can create the initial schema. Existing databases default to validation.

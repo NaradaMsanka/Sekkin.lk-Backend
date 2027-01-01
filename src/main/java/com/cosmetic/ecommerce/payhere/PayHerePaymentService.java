@@ -13,7 +13,7 @@ import com.cosmetic.ecommerce.service.OrderService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import com.cosmetic.ecommerce.security.HostedCheckoutStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -69,9 +69,12 @@ public class PayHerePaymentService {
         return properties.isConfiguredForInitiation();
     }
 
+    public HostedCheckoutStatus availabilityFor(Authentication authentication) {
+        return HostedCheckoutStatus.forAccount(authentication, properties.isAdminOnly(), properties.initiationStatus());
+    }
+
     public boolean isAvailableFor(Authentication authentication) {
-        return isAvailable() && isAuthenticatedAccount(authentication)
-                && (!properties.isAdminOnly() || hasAdminAuthority(authentication));
+        return availabilityFor(authentication) == HostedCheckoutStatus.AVAILABLE;
     }
 
     public CheckoutStart checkoutCart(String key, CartOrderRequestDTO request, String email) {
@@ -393,7 +396,7 @@ public class PayHerePaymentService {
                     "PayHere checkout is unavailable. Please choose another payment method.");
         }
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (!isAuthenticatedAccount(authentication)) {
+        if (!HostedCheckoutStatus.signedIn(authentication)) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication required");
         }
         if (!authentication.getName().equals(email) || !isAvailableFor(authentication)) {
@@ -401,14 +404,6 @@ public class PayHerePaymentService {
         }
     }
 
-    private static boolean isAuthenticatedAccount(Authentication authentication) {
-        return authentication != null && authentication.isAuthenticated()
-                && !(authentication instanceof AnonymousAuthenticationToken);
-    }
-
-    private static boolean hasAdminAuthority(Authentication authentication) {
-        return authentication.getAuthorities().stream().anyMatch(authority -> "ADMIN".equals(authority.getAuthority()));
-    }
 
     private static LocalDateTime utcNow() { return LocalDateTime.now(ZoneOffset.UTC); }
 

@@ -1,5 +1,6 @@
 package com.cosmetic.ecommerce.payzy;
 
+import com.cosmetic.ecommerce.security.HostedCheckoutStatus;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -23,6 +24,26 @@ class PayzyConfigurationTest {
         ReflectionTestUtils.setField(p, "statusLiveBaseUrl", "https://api.payzy.lk");
         ReflectionTestUtils.setField(p, "statusAmountBasis", "UNCONFIRMED");
         return p;
+    }
+
+    @Test void availabilityReportsTheFirstBlockingSetting() {
+        var p = configured();
+        assertFalse(p.isAdminOnly());
+        assertEquals(HostedCheckoutStatus.AVAILABLE, p.initiationStatus());
+        ReflectionTestUtils.setField(p, "responseUrl", "http://example.test");
+        assertEquals(HostedCheckoutStatus.INVALID_URLS, p.initiationStatus());
+        ReflectionTestUtils.setField(p, "testMode", "off");
+        assertEquals(HostedCheckoutStatus.LIVE_NOT_CONFIRMED, p.initiationStatus());
+        ReflectionTestUtils.setField(p, "checkoutAllowedHosts", "");
+        assertEquals(HostedCheckoutStatus.HOSTS_MISSING, p.initiationStatus());
+        ReflectionTestUtils.setField(p, "testMode", "true");
+        assertEquals(HostedCheckoutStatus.INVALID_MODE, p.initiationStatus());
+        ReflectionTestUtils.setField(p, "shopSecret", " ");
+        assertEquals(HostedCheckoutStatus.CREDENTIALS_MISSING, p.initiationStatus());
+        ReflectionTestUtils.setField(p, "enabled", false);
+        assertEquals(HostedCheckoutStatus.GATEWAY_DISABLED, p.initiationStatus());
+        ReflectionTestUtils.setField(p, "checkoutEnabled", false);
+        assertEquals(HostedCheckoutStatus.CHECKOUT_DISABLED, p.initiationStatus());
     }
 
     @Test void sandboxRequiresCorrectFixedOriginsAndHostedUrlAllowlist() {

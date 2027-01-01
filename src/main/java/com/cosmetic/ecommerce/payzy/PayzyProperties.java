@@ -1,5 +1,6 @@
 package com.cosmetic.ecommerce.payzy;
 
+import com.cosmetic.ecommerce.security.HostedCheckoutStatus;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -7,7 +8,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class PayzyProperties {
     @Value("${app.payzy.enabled:false}") private boolean enabled;
-    @Value("${app.payzy.admin-only:true}") private boolean adminOnly = true;
+    @Value("${app.payzy.admin-only:false}") private boolean adminOnly;
     @Value("${app.payzy.shop-id:1838}") private String shopId;
     @Value("${app.payzy.shop-secret:}") private String shopSecret;
     @Value("${app.payzy.test-mode:on}") private String testMode;
@@ -42,10 +43,18 @@ public class PayzyProperties {
     public boolean isReconciliationEnabled() { return reconciliationEnabled; }
 
     public boolean isConfiguredForInitiation() {
-        if (!enabled || !checkoutEnabled || shopId == null || shopId.isBlank() || shopSecret == null || shopSecret.isBlank()
-                || !("on".equals(testMode) || "off".equals(testMode))
-                || checkoutAllowedHosts == null || checkoutAllowedHosts.isBlank()) return false;
-        if ("off".equals(testMode) && (!liveCheckoutConfirmed || !"CUSTOMER_TOTAL".equals(statusAmountBasis))) return false;
+        return initiationStatus() == HostedCheckoutStatus.AVAILABLE;
+    }
+
+    public HostedCheckoutStatus initiationStatus() {
+        if (!checkoutEnabled) return HostedCheckoutStatus.CHECKOUT_DISABLED;
+        if (!enabled) return HostedCheckoutStatus.GATEWAY_DISABLED;
+        if (shopId == null || shopId.isBlank() || shopSecret == null || shopSecret.isBlank())
+            return HostedCheckoutStatus.CREDENTIALS_MISSING;
+        if (!("on".equals(testMode) || "off".equals(testMode))) return HostedCheckoutStatus.INVALID_MODE;
+        if (checkoutAllowedHosts == null || checkoutAllowedHosts.isBlank()) return HostedCheckoutStatus.HOSTS_MISSING;
+        if ("off".equals(testMode) && (!liveCheckoutConfirmed || !"CUSTOMER_TOTAL".equals(statusAmountBasis)))
+            return HostedCheckoutStatus.LIVE_NOT_CONFIRMED;
         try {
             java.net.URI checkout = java.net.URI.create(checkoutUrl);
             java.net.URI status = java.net.URI.create(statusBaseFor(testMode));
@@ -56,14 +65,15 @@ public class PayzyProperties {
                     || checkout.getRawQuery() != null || status.getRawQuery() != null || response.getRawQuery() != null
                     || !"/api/payments/payzy/return".equals(response.getPath())
                     || !"/payment/payzy/return".equals(browser.getPath())
-                    || !"".equals(status.getPath()) && !"/".equals(status.getPath())) return false;
-            return "on".equals(testMode)
+                    || !"".equals(status.getPath()) && !"/".equals(status.getPath())) return HostedCheckoutStatus.INVALID_URLS;
+            boolean validOrigins = "on".equals(testMode)
                     ? ("api.payzypay.xyz".equalsIgnoreCase(checkout.getHost())
                         || "api.payzy.lk".equalsIgnoreCase(checkout.getHost()))
                         && checkout.getHost().equalsIgnoreCase(status.getHost())
                     : !"api.payzypay.xyz".equalsIgnoreCase(checkout.getHost())
                         && "api.payzy.lk".equalsIgnoreCase(status.getHost());
-        } catch (RuntimeException invalid) { return false; }
+            return validOrigins ? HostedCheckoutStatus.AVAILABLE : HostedCheckoutStatus.INVALID_URLS;
+        } catch (RuntimeException invalid) { return HostedCheckoutStatus.INVALID_URLS; }
     }
 
     public boolean permitsCheckoutUrl(java.net.URI url) {

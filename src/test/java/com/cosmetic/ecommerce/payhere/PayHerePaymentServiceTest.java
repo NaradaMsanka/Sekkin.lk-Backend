@@ -7,6 +7,9 @@ import com.cosmetic.ecommerce.entity.Product;
 import com.cosmetic.ecommerce.entity.User;
 import com.cosmetic.ecommerce.repository.OrderRepository;
 import com.cosmetic.ecommerce.repository.PayHerePaymentRepository;
+import com.cosmetic.ecommerce.security.HostedCheckoutStatus;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import com.cosmetic.ecommerce.service.CartService;
 import com.cosmetic.ecommerce.service.OrderPlacementService;
 import com.cosmetic.ecommerce.service.OrderService;
@@ -117,6 +120,25 @@ class PayHerePaymentServiceTest {
         params.put("method", "VISA");
         params.put("status_message", "Successfully completed the payment.");
         return params;
+    }
+
+    @Test void availabilityDefaultsToSignedInCustomersAndOnlyAdminsSeeConfigurationFailures() {
+        var admin = new UsernamePasswordAuthenticationToken("admin", null, java.util.List.of(new SimpleGrantedAuthority("ADMIN")));
+        var customer = new UsernamePasswordAuthenticationToken("buyer", null, java.util.List.of(new SimpleGrantedAuthority("USER")));
+        assertEquals(HostedCheckoutStatus.AVAILABLE, service.availabilityFor(admin));
+        assertEquals(HostedCheckoutStatus.AVAILABLE, service.availabilityFor(customer));
+        assertEquals(HostedCheckoutStatus.SIGN_IN_REQUIRED, service.availabilityFor(null));
+        ReflectionTestUtils.setField(properties, "notifyUrl", "invalid");
+        assertEquals(HostedCheckoutStatus.INVALID_URLS, service.availabilityFor(admin));
+        ReflectionTestUtils.setField(properties, "merchantSecret", "");
+        assertEquals(HostedCheckoutStatus.CREDENTIALS_MISSING, service.availabilityFor(admin));
+        assertEquals(HostedCheckoutStatus.UNAVAILABLE, service.availabilityFor(customer));
+        ReflectionTestUtils.setField(properties, "adminOnly", true);
+        assertEquals(HostedCheckoutStatus.ADMIN_ONLY, service.availabilityFor(customer));
+        ReflectionTestUtils.setField(properties, "enabled", false);
+        assertEquals(HostedCheckoutStatus.GATEWAY_DISABLED, service.availabilityFor(admin));
+        ReflectionTestUtils.setField(properties, "checkoutEnabled", false);
+        assertEquals(HostedCheckoutStatus.CHECKOUT_DISABLED, service.availabilityFor(admin));
     }
 
     @Test void verifiedLiveSuccessMarksOrderPaidAndClearsCartIdempotently() {

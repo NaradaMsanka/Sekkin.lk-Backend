@@ -12,7 +12,7 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.authorization.AuthorizationDecision;
-import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import com.cosmetic.ecommerce.security.HostedCheckoutStatus;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
@@ -34,7 +34,7 @@ public class SecurityConfig {
     @Autowired
     private JwtFilter jwtFilter;
 
-    // Some narrow controller tests omit PayzyProperties; the safe fallback remains admin-only.
+    // Some controller tests omit gateway properties. Require an explicit admin-only setting.
     @Autowired(required = false)
     private PayzyProperties payzyProperties;
 
@@ -113,26 +113,12 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/payments/payhere/notify").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/payments/payhere/checkout/cart",
                                 "/api/payments/payhere/checkout/direct")
-                        .access((authentication, context) -> {
-                            var account = authentication.get();
-                            boolean signedIn = account != null && account.isAuthenticated()
-                                    && !(account instanceof AnonymousAuthenticationToken);
-                            boolean adminOnly = payHereProperties != null && payHereProperties.isAdminOnly();
-                            boolean admin = signedIn && account.getAuthorities().stream()
-                                    .anyMatch(authority -> "ADMIN".equals(authority.getAuthority()));
-                            return new AuthorizationDecision(signedIn && (!adminOnly || admin));
-                        })
+                        .access((authentication, context) -> new AuthorizationDecision(HostedCheckoutStatus.permitted(
+                                authentication.get(), payHereProperties != null && payHereProperties.isAdminOnly())))
                         .requestMatchers(HttpMethod.POST, "/api/payments/payzy/initiate",
                                 "/api/payments/payzy/checkout/cart", "/api/payments/payzy/checkout/direct")
-                        .access((authentication, context) -> {
-                            var account = authentication.get();
-                            boolean signedIn = account != null && account.isAuthenticated()
-                                    && !(account instanceof AnonymousAuthenticationToken);
-                            boolean adminOnly = payzyProperties == null || payzyProperties.isAdminOnly();
-                            boolean admin = signedIn && account.getAuthorities().stream()
-                                    .anyMatch(authority -> "ADMIN".equals(authority.getAuthority()));
-                            return new AuthorizationDecision(signedIn && (!adminOnly || admin));
-                        })
+                        .access((authentication, context) -> new AuthorizationDecision(HostedCheckoutStatus.permitted(
+                                authentication.get(), payzyProperties != null && payzyProperties.isAdminOnly())))
                         .requestMatchers(HttpMethod.POST, "/api/orders/direct", "/api/orders/direct/bank-transfer", "/api/orders/bank-transfer").authenticated()
                         .requestMatchers(HttpMethod.PUT, "/api/orders/*/status").hasAuthority("ADMIN")
                         .requestMatchers(HttpMethod.PATCH, "/api/orders/*/status").hasAuthority("ADMIN")

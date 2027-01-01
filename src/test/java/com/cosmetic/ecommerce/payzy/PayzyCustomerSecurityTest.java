@@ -4,6 +4,7 @@ import com.cosmetic.ecommerce.config.JwtFilter;
 import com.cosmetic.ecommerce.config.SecurityConfig;
 import com.cosmetic.ecommerce.entity.User;
 import com.cosmetic.ecommerce.repository.UserRepository;
+import com.cosmetic.ecommerce.security.HostedCheckoutStatus;
 import com.cosmetic.ecommerce.security.RequestThrottle;
 import com.cosmetic.ecommerce.util.JwtUtil;
 import org.junit.jupiter.api.Test;
@@ -38,12 +39,8 @@ class PayzyCustomerSecurityTest {
         customer.setEmail("buyer@example.test");
         customer.setRole("USER");
         when(users.findByEmail(customer.getEmail())).thenReturn(customer);
-        when(payments.isAvailableFor(nullable(org.springframework.security.core.Authentication.class)))
-                .thenAnswer(call -> {
-                    var authentication = (org.springframework.security.core.Authentication) call.getArgument(0);
-                    return authentication != null && authentication.isAuthenticated()
-                            && !(authentication instanceof org.springframework.security.authentication.AnonymousAuthenticationToken);
-                });
+        when(payments.availabilityFor(any())).thenAnswer(call ->
+                HostedCheckoutStatus.forAccount(call.getArgument(0), false, HostedCheckoutStatus.AVAILABLE));
         when(payments.checkoutCart(anyString(), any(), eq(customer.getEmail())))
                 .thenReturn(new PayzyPaymentService.CheckoutStart(7L, "SK-cart", "https://checkout.payzypay.xyz/test", "PENDING"));
         when(payments.checkoutDirect(anyString(), any(), eq(customer.getEmail())))

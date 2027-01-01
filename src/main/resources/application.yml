@@ -60,7 +60,7 @@ spring:
 app:
   payzy:
     enabled: ${PAYZY_ENABLED:false}
-    admin-only: ${PAYZY_ADMIN_ONLY:true}
+    admin-only: ${PAYZY_ADMIN_ONLY:false}
     shop-id: ${PAYZY_SHOP_ID:1838}
     shop-secret: ${PAYZY_SHOP_SECRET:}
     test-mode: ${PAYZY_TEST_MODE:on}

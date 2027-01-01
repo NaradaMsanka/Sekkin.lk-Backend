@@ -1,5 +1,6 @@
 package com.cosmetic.ecommerce.payhere;
 
+import com.cosmetic.ecommerce.security.HostedCheckoutStatus;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -35,17 +36,24 @@ public class PayHereProperties {
     }
 
     public boolean isConfiguredForInitiation() {
-        if (!enabled || !checkoutEnabled || getMerchantId().isBlank() || getMerchantSecret().isBlank()) return false;
+        return initiationStatus() == HostedCheckoutStatus.AVAILABLE;
+    }
+
+    public HostedCheckoutStatus initiationStatus() {
+        if (!checkoutEnabled) return HostedCheckoutStatus.CHECKOUT_DISABLED;
+        if (!enabled) return HostedCheckoutStatus.GATEWAY_DISABLED;
+        if (getMerchantId().isBlank() || getMerchantSecret().isBlank()) return HostedCheckoutStatus.CREDENTIALS_MISSING;
         try {
             URI notify = URI.create(getNotifyUrl());
             URI ret = URI.create(getReturnUrl());
             URI cancel = URI.create(getCancelUrl());
             if (!safeHttps(notify) || !"/api/payments/payhere/notify".equals(notify.getPath())
-                    || notify.getRawQuery() != null) return false;
-            if (!validBrowserUrl(ret, "/payment/payhere/return")) return false;
-            return validBrowserUrl(cancel, "/payment/payhere/cancel");
+                    || notify.getRawQuery() != null
+                    || !validBrowserUrl(ret, "/payment/payhere/return")
+                    || !validBrowserUrl(cancel, "/payment/payhere/cancel")) return HostedCheckoutStatus.INVALID_URLS;
+            return HostedCheckoutStatus.AVAILABLE;
         } catch (RuntimeException invalid) {
-            return false;
+            return HostedCheckoutStatus.INVALID_URLS;
         }
     }
 

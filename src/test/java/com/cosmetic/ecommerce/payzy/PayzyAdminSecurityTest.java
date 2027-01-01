@@ -4,6 +4,7 @@ import com.cosmetic.ecommerce.config.JwtFilter;
 import com.cosmetic.ecommerce.config.SecurityConfig;
 import com.cosmetic.ecommerce.entity.User;
 import com.cosmetic.ecommerce.repository.UserRepository;
+import com.cosmetic.ecommerce.security.HostedCheckoutStatus;
 import com.cosmetic.ecommerce.security.RequestThrottle;
 import com.cosmetic.ecommerce.util.JwtUtil;
 import org.junit.jupiter.api.BeforeEach;
@@ -22,8 +23,10 @@ import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@WebMvcTest(controllers = PayzyPaymentController.class,
-        properties = "security.jwt.secret=synthetic-payzy-role-test-key-000000000000")
+@WebMvcTest(controllers = PayzyPaymentController.class, properties = {
+        "security.jwt.secret=synthetic-payzy-role-test-key-000000000000",
+        "app.payzy.admin-only=true"
+})
 @Import({SecurityConfig.class, JwtFilter.class, JwtUtil.class, PayzyProperties.class})
 class PayzyAdminSecurityTest {
     @Autowired MockMvc mvc;
@@ -38,10 +41,8 @@ class PayzyAdminSecurityTest {
     @BeforeEach void setup() {
         account.setEmail("admin@example.test"); account.setRole("ADMIN");
         when(users.findByEmail(account.getEmail())).thenReturn(account);
-        when(payments.isAvailableFor(nullable(Authentication.class))).thenAnswer(call -> {
-            Authentication auth = call.getArgument(0);
-            return auth != null && auth.getAuthorities().stream().anyMatch(a -> "ADMIN".equals(a.getAuthority()));
-        });
+        when(payments.availabilityFor(nullable(Authentication.class))).thenAnswer(call ->
+                HostedCheckoutStatus.forAccount(call.getArgument(0), true, HostedCheckoutStatus.AVAILABLE));
         when(payments.checkoutCart(anyString(), any(), eq(account.getEmail())))
                 .thenReturn(new PayzyPaymentService.CheckoutStart(7L, "SK-test", "https://checkout.payzypay.xyz/test", "PENDING"));
         when(payments.checkoutDirect(anyString(), any(), eq(account.getEmail())))
@@ -105,9 +106,14 @@ class PayzyAdminSecurityTest {
         account.setRole("USER");
         mvc.perform(get("/api/payments/payzy/availability").header("Authorization", token))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.available").value(false))
+                .andExpect(jsonPath("$.reason").value("ADMIN_ONLY"))
                 .andExpect(jsonPath("$.testMode").value(org.hamcrest.Matchers.nullValue()));
         mvc.perform(get("/api/payments/payzy/availability"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.available").value(false))
+                .andExpect(jsonPath("$.reason").value("SIGN_IN_REQUIRED"))
                 .andExpect(jsonPath("$.testMode").value(org.hamcrest.Matchers.nullValue()));
+        when(users.findByEmail(account.getEmail())).thenThrow(new RuntimeException("temporarily offline"));
+        mvc.perform(get("/api/payments/payzy/availability").header("Authorization", token))
+                .andExpect(status().isServiceUnavailable());
     }
 }
