@@ -22,6 +22,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.jpa.database-platform=org.hibernate.dialect.H2Dialect",
         "security.jwt.secret=synthetic-hosted-checkout-availability-test-key-000",
         "app.checkout.enabled=true", "app.payhere.enabled=true", "app.payzy.enabled=true",
+        // Outdated VPS environment overrides must no longer change customer access.
         "app.payhere.admin-only=true", "app.payzy.admin-only=true",
         "app.payhere.sandbox=true", "app.payhere.merchant-id=123", "app.payhere.merchant-secret=test",
         "app.payhere.notify-url=https://api.example.test/api/payments/payhere/notify",
@@ -36,7 +37,7 @@ class HostedCheckoutAvailabilityTest {
     @Autowired JwtUtil jwt;
     @Autowired UserRepository users;
 
-    @Test void roleAndSessionChangesTakeEffectOnTheNextCheckForBothGateways() throws Exception {
+    @Test void customersAndAdminsHaveEqualAccessButRevokedSessionsCannotPay() throws Exception {
         var account = new User();
         account.setEmail("hosted-checkout@example.test");
         account.setRole("ADMIN");
@@ -53,15 +54,18 @@ class HostedCheckoutAvailabilityTest {
 
         account.setRole("USER");
         users.saveAndFlush(account);
+        token = "Bearer " + jwt.generateToken(account.getEmail(), "USER");
         for (String provider : new String[]{"payhere", "payzy"}) {
             String base = "/api/payments/" + provider;
             mvc.perform(get(base + "/availability").header("Authorization", token))
-                    .andExpect(status().isOk()).andExpect(jsonPath("$.available").value(false))
-                    .andExpect(jsonPath("$.reason").value("ADMIN_ONLY"));
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.available").value(true))
+                    .andExpect(jsonPath("$.access").value("ALL_SIGNED_IN_USERS"));
             for (String path : new String[]{"cart", "direct"}) {
+                // Invalid payload reaches validation, without creating an order or contacting a gateway.
                 mvc.perform(post(base + "/checkout/" + path).header("Authorization", token)
+                                .header("Idempotency-Key", java.util.UUID.randomUUID().toString())
                                 .contentType("application/json").content("{}"))
-                        .andExpect(status().isForbidden());
+                        .andExpect(status().isBadRequest());
             }
         }
 

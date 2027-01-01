@@ -28,32 +28,21 @@ class PayzyInitiationAccessTest {
         return new UsernamePasswordAuthenticationToken(email, null, List.of(new SimpleGrantedAuthority(role)));
     }
 
-    @Test void availabilityIsScopedToCurrentAccountAndTemporarySetting() {
+    @Test void customerAndAdminShareAvailabilityButOnlyAdminsSeeConfigurationIssues() {
         when(properties.initiationStatus()).thenReturn(HostedCheckoutStatus.AVAILABLE);
-        when(properties.isAdminOnly()).thenReturn(true);
-        assertFalse(service.isAvailableFor(null));
-        assertFalse(service.isAvailableFor(account("buyer@example.test", "USER")));
-        assertTrue(service.isAvailableFor(account("admin@example.test", "ADMIN")));
-        when(properties.isAdminOnly()).thenReturn(false);
-        assertTrue(service.isAvailableFor(account("buyer@example.test", "USER")));
-        assertFalse(service.isAvailableFor(null));
+        assertEquals(HostedCheckoutStatus.SIGN_IN_REQUIRED, service.availabilityFor(null));
+        assertEquals(HostedCheckoutStatus.AVAILABLE, service.availabilityFor(account("buyer@example.test", "USER")));
+        assertEquals(HostedCheckoutStatus.AVAILABLE, service.availabilityFor(account("admin@example.test", "ADMIN")));
         when(properties.initiationStatus()).thenReturn(HostedCheckoutStatus.INVALID_URLS);
         assertEquals(HostedCheckoutStatus.UNAVAILABLE, service.availabilityFor(account("buyer@example.test", "USER")));
         assertEquals(HostedCheckoutStatus.INVALID_URLS, service.availabilityFor(account("admin@example.test", "ADMIN")));
     }
 
-    @Test void customerAndGuestCannotReachCartDirectOrLegacyInitiation() {
+    @Test void guestsCannotReachCartDirectOrLegacyInitiation() {
         when(properties.isConfiguredForInitiation()).thenReturn(true);
-        when(properties.initiationStatus()).thenReturn(HostedCheckoutStatus.AVAILABLE);
-        when(properties.isAdminOnly()).thenReturn(true);
-        SecurityContextHolder.getContext().setAuthentication(account("buyer@example.test", "USER"));
-        assertEquals(HttpStatus.FORBIDDEN, assertThrows(ResponseStatusException.class,
-                () -> service.checkoutCart("key", null, "buyer@example.test")).getStatusCode());
-        assertEquals(HttpStatus.FORBIDDEN, assertThrows(ResponseStatusException.class,
-                () -> service.checkoutDirect("key", null, "buyer@example.test")).getStatusCode());
-        assertEquals(HttpStatus.FORBIDDEN, assertThrows(ResponseStatusException.class,
-                () -> service.initiate(1L, "buyer@example.test")).getStatusCode());
         SecurityContextHolder.clearContext();
+        assertEquals(HttpStatus.UNAUTHORIZED, assertThrows(ResponseStatusException.class,
+                () -> service.initiate(1L, "buyer@example.test")).getStatusCode());
         assertEquals(HttpStatus.UNAUTHORIZED, assertThrows(ResponseStatusException.class,
                 () -> service.checkoutCart("key", null, "buyer@example.test")).getStatusCode());
         assertEquals(HttpStatus.UNAUTHORIZED, assertThrows(ResponseStatusException.class,
@@ -63,9 +52,7 @@ class PayzyInitiationAccessTest {
 
     @Test void principalCannotBeSubstitutedForAnotherAccount() {
         when(properties.isConfiguredForInitiation()).thenReturn(true);
-        when(properties.initiationStatus()).thenReturn(HostedCheckoutStatus.AVAILABLE);
-        when(properties.isAdminOnly()).thenReturn(true);
-        SecurityContextHolder.getContext().setAuthentication(account("admin@example.test", "ADMIN"));
+        SecurityContextHolder.getContext().setAuthentication(account("buyer@example.test", "USER"));
         assertEquals(HttpStatus.FORBIDDEN, assertThrows(ResponseStatusException.class,
                 () -> service.checkoutDirect("key", null, "another@example.test")).getStatusCode());
         verifyNoInteractions(orders, transactions);

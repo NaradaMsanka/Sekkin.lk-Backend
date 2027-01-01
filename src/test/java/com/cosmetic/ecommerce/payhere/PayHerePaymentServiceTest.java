@@ -133,8 +133,6 @@ class PayHerePaymentServiceTest {
         ReflectionTestUtils.setField(properties, "merchantSecret", "");
         assertEquals(HostedCheckoutStatus.CREDENTIALS_MISSING, service.availabilityFor(admin));
         assertEquals(HostedCheckoutStatus.UNAVAILABLE, service.availabilityFor(customer));
-        ReflectionTestUtils.setField(properties, "adminOnly", true);
-        assertEquals(HostedCheckoutStatus.ADMIN_ONLY, service.availabilityFor(customer));
         ReflectionTestUtils.setField(properties, "enabled", false);
         assertEquals(HostedCheckoutStatus.GATEWAY_DISABLED, service.availabilityFor(admin));
         ReflectionTestUtils.setField(properties, "checkoutEnabled", false);

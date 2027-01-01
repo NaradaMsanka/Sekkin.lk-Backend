@@ -22,8 +22,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest(controllers = PayzyPaymentController.class, properties = {
-        "security.jwt.secret=synthetic-payzy-customer-test-key-00000000",
-        "app.payzy.admin-only=false"
+        "security.jwt.secret=synthetic-payzy-customer-test-key-00000000"
 })
 @Import({SecurityConfig.class, JwtFilter.class, JwtUtil.class, PayzyProperties.class})
 class PayzyCustomerSecurityTest {
@@ -34,13 +33,13 @@ class PayzyCustomerSecurityTest {
     @MockBean PayzyPaymentService payments;
     @MockBean PayzyReturnService returns;
 
-    @Test void signedInCustomerCanUseBothCheckoutRoutesWhenAdminGateIsOff() throws Exception {
+    @Test void signedInCustomerCanUseBothCheckoutRoutes() throws Exception {
         User customer = new User();
         customer.setEmail("buyer@example.test");
         customer.setRole("USER");
         when(users.findByEmail(customer.getEmail())).thenReturn(customer);
         when(payments.availabilityFor(any())).thenAnswer(call ->
-                HostedCheckoutStatus.forAccount(call.getArgument(0), false, HostedCheckoutStatus.AVAILABLE));
+                HostedCheckoutStatus.forAccount(call.getArgument(0), HostedCheckoutStatus.AVAILABLE));
         when(payments.checkoutCart(anyString(), any(), eq(customer.getEmail())))
                 .thenReturn(new PayzyPaymentService.CheckoutStart(7L, "SK-cart", "https://checkout.payzypay.xyz/test", "PENDING"));
         when(payments.checkoutDirect(anyString(), any(), eq(customer.getEmail())))

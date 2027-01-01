@@ -7,7 +7,6 @@ import com.cosmetic.ecommerce.entity.PaymentTransaction;
 import com.cosmetic.ecommerce.repository.OrderRepository;
 import com.cosmetic.ecommerce.repository.PaymentObservationRepository;
 import com.cosmetic.ecommerce.repository.PaymentTransactionRepository;
-import com.cosmetic.ecommerce.security.HostedCheckoutStatus;
 import com.cosmetic.ecommerce.service.CartService;
 import com.cosmetic.ecommerce.service.OrderPlacementService;
 import com.cosmetic.ecommerce.service.OrderService;
@@ -36,11 +35,9 @@ class PayzyCheckoutInitiationTest {
 
     @Test void uncertainProviderPostPreservesOneAttemptAndNeverPostsItAgain() {
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
-                "buyer@example.test", null, List.of(new SimpleGrantedAuthority("ADMIN"))));
+                "buyer@example.test", null, List.of(new SimpleGrantedAuthority("USER"))));
         PayzyProperties properties = mock(PayzyProperties.class);
         when(properties.isConfiguredForInitiation()).thenReturn(true);
-        when(properties.initiationStatus()).thenReturn(HostedCheckoutStatus.AVAILABLE);
-        when(properties.isAdminOnly()).thenReturn(true);
         when(properties.getShopId()).thenReturn("1838");
         when(properties.getTestMode()).thenReturn("off");
         Order order = new Order(); order.setId(17L); order.setPaymentMethod("PAYZY");

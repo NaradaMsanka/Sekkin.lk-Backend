@@ -11,8 +11,6 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.authorization.AuthorizationDecision;
-import com.cosmetic.ecommerce.security.HostedCheckoutStatus;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
@@ -21,8 +19,6 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import jakarta.servlet.http.HttpServletResponse;
 import com.cosmetic.ecommerce.security.RequestThrottle;
-import com.cosmetic.ecommerce.payhere.PayHereProperties;
-import com.cosmetic.ecommerce.payzy.PayzyProperties;
 
 import java.util.List;
 
@@ -33,13 +29,6 @@ public class SecurityConfig {
 
     @Autowired
     private JwtFilter jwtFilter;
-
-    // Some controller tests omit gateway properties. Require an explicit admin-only setting.
-    @Autowired(required = false)
-    private PayzyProperties payzyProperties;
-
-    @Autowired(required = false)
-    private PayHereProperties payHereProperties;
 
     @Value("${app.cors.allowed-origins:https://www.sekkin.lk,https://sekkin-lk-frontend.vercel.app,http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173}")
     private String allowedOrigins;
@@ -112,13 +101,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/payments/bank-transfer/availability").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/payments/payhere/notify").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/payments/payhere/checkout/cart",
-                                "/api/payments/payhere/checkout/direct")
-                        .access((authentication, context) -> new AuthorizationDecision(HostedCheckoutStatus.permitted(
-                                authentication.get(), payHereProperties != null && payHereProperties.isAdminOnly())))
-                        .requestMatchers(HttpMethod.POST, "/api/payments/payzy/initiate",
-                                "/api/payments/payzy/checkout/cart", "/api/payments/payzy/checkout/direct")
-                        .access((authentication, context) -> new AuthorizationDecision(HostedCheckoutStatus.permitted(
-                                authentication.get(), payzyProperties != null && payzyProperties.isAdminOnly())))
+                                "/api/payments/payhere/checkout/direct", "/api/payments/payzy/initiate",
+                                "/api/payments/payzy/checkout/cart", "/api/payments/payzy/checkout/direct").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/orders/direct", "/api/orders/direct/bank-transfer", "/api/orders/bank-transfer").authenticated()
                         .requestMatchers(HttpMethod.PUT, "/api/orders/*/status").hasAuthority("ADMIN")
                         .requestMatchers(HttpMethod.PATCH, "/api/orders/*/status").hasAuthority("ADMIN")

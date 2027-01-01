@@ -8,7 +8,6 @@ import org.springframework.stereotype.Component;
 @Component
 public class PayzyProperties {
     @Value("${app.payzy.enabled:false}") private boolean enabled;
-    @Value("${app.payzy.admin-only:false}") private boolean adminOnly;
     @Value("${app.payzy.shop-id:1838}") private String shopId;
     @Value("${app.payzy.shop-secret:}") private String shopSecret;
     @Value("${app.payzy.test-mode:on}") private String testMode;
@@ -24,7 +23,6 @@ public class PayzyProperties {
     @Value("${app.checkout.enabled:false}") private boolean checkoutEnabled;
 
     public boolean isEnabled() { return enabled; }
-    public boolean isAdminOnly() { return adminOnly; }
     public String getShopId() { return shopId; }
     public String getShopSecret() { return shopSecret; }
     public String getTestMode() { return testMode; }

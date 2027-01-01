@@ -1,10 +1,10 @@
 # Payzy checkout: local status and release runbook
 
-Updated 2026-12-13. **Local implementation is ready for administrator-only provider testing; live Payzy remains disabled.** COD is still available. No production migration, credentials, deployment, or real charge was performed.
+Payzy is available to all signed-in accounts when configured. For the current deployment checks see [hosted checkout availability](HOSTED_PAYMENT_AVAILABILITY.md).
 
 ## Implemented contract
 
-- Cart and Buy Now use signed-in account ownership, UUIDv4 `Idempotency-Key`, server pricing, and a single durable Payzy payment attempt. Signed-in customers can initiate either Payzy checkout path by default. Setting `PAYZY_ADMIN_ONLY=true` limits both paths to administrators. This gate is separate from `PAYZY_ENABLED` and `PAYZY_TEST_MODE`. The merchant `x_order_id` is a fresh `SK-` UUID, stored before any Payzy request. A retry with the same request returns the existing attempt. An uncertain checkout POST is never repeated automatically.
+- Cart and Buy Now use signed-in account ownership, UUIDv4 `Idempotency-Key`, server pricing, and a single durable Payzy payment attempt. Signed-in customers and administrators have the same access to both checkout paths. The merchant `x_order_id` is a fresh `SK-` UUID, stored before any Payzy request. A retry with the same request returns the existing attempt. An uncertain checkout POST is never repeated automatically.
 - The signed request snapshot stores the exact submitted field strings, canonical string, signature, `x_amount`, `x_freight`, shop ID, and `x_test_mode`. `x_amount` is discounted merchandise, `x_freight` is LKR 400.00, and the customer total is their sum. The HMAC-SHA256 Base64 serializer is a **candidate from the published field list**, not a provider accepted test vector.
 - The backend POSTs JSON to the configured Custom Web checkout endpoint, accepts only a top-level `url` or `data.url`, and returns that URL to React only after exact HTTPS host allowlist validation. This response shape and hosted domain require a provider sandbox observation.
 - `GET /api/payments/payzy/return` reads the raw query once to preserve Base64 `+`, rejects duplicate or missing parameters, and redirects with only an internal order ID. `response_code=00` triggers a status lookup but never marks an order paid. The inconsistent published browser HMAC example is not used as payment proof.
@@ -35,7 +35,6 @@ Set these on the backend process. Spring Boot does **not** read a bare `.env` fi
 | --- | --- |
 | `CHECKOUT_ENABLED` | Existing global ordering gate; keep its approved COD value |
 | `PAYZY_ENABLED` | `false`; enable only for controlled provider testing, then live activation |
-| `PAYZY_ADMIN_ONLY` | Defaults to `false` for signed-in customers. Restart or recreate the backend after changing it. Independent of `PAYZY_ENABLED` and `PAYZY_TEST_MODE`. |
 | `PAYZY_SHOP_ID` | `1838` |
 | `PAYZY_SHOP_SECRET` | Private active replacement credential in VPS secret storage; never Git or browser |
 | `PAYZY_TEST_MODE` | `on` for sandbox, `off` only for approved live checkout |
@@ -68,12 +67,11 @@ The probe is excluded from the normal Maven test scan and refuses to send withou
 
 For Vercel, set `VITE_API_BASE_URL` to the reviewed public backend origin (`https://api.sekkin.lk` in the current local `.env` and Vercel rewrite). The backend `CORS_ALLOWED_ORIGINS` must include `https://www.sekkin.lk` if an environment override is set. No Shop Secret belongs in Vercel. The repo frontend now defaults to that origin if this setting is absent; verify the actual deployment value before release.
 
-For the administrator sandbox phase, use these backend runtime values after confirming the provider approved test account and hostnames. Replace placeholders through the hosting secret mechanism; do not commit their values:
+Use these settings only in an isolated sandbox environment. Store secrets in the hosting environment.
 
 ```dotenv
 CHECKOUT_ENABLED=true
 PAYZY_ENABLED=true
-PAYZY_ADMIN_ONLY=true
 PAYZY_TEST_MODE=on
 PAYZY_SHOP_ID=1838
 PAYZY_SHOP_SECRET=<sandbox merchant secret in secret storage>
@@ -103,9 +101,9 @@ PAYZY_RECONCILIATION_ENABLED=true
    ```
 
 3. Deploy the reviewed backend with `PAYZY_ENABLED=false`, `PAYZY_RECONCILIATION_ENABLED=true`, and `JPA_DDL_AUTO=validate`. For a confirmed Compose deployment, run `docker compose build backend` and `docker compose up -d --no-deps --force-recreate backend`; `docker compose restart` alone does not inject changed environment. For systemd or a panel, use the identified real unit/application manager and recreate its environment before restarting. Check startup, `GET /api/payments/payzy/availability` (`available:false`), COD checkout, admin, and the public return path with missing parameters (400).
-4. Deploy the reviewed frontend to Vercel using `npm ci && npm run build` and its existing project settings. Verify `VITE_API_BASE_URL`, cart, Buy Now, COD, order history, admin, and the React Payzy result route. Keep the backend flag off throughout this rollout. The new code must be reviewed and committed before the hosting workflow can deploy it; these local changes have not been pushed.
-5. On an isolated approved test environment, first confirm the hosted checkout hostname with Payzy (the opt-in backend probe above can provide an observed candidate). Set `PAYZY_ADMIN_ONLY=true`, `PAYZY_TEST_MODE=on`, the provider-approved sandbox checkout URL, active sandbox credential, backend return URL, and confirmed hosted URL allowlist. Enable Payzy there. Sign in as an administrator and run a merchant owned test order for LKR 13,600.00 merchandise plus LKR 400.00 freight. Compare browser charge, merchant `x_order_id`, actual `payzyOrderNumber`, status array, `orderAmount`, Payzy dashboard, and the exact LKR 14,000.00 total. Exercise successful, abandoned, and failed checkout attempts. Verify customers and guests cannot initiate either Payzy path and COD still works. Sandbox orders do not change product stock; successful sandbox records remain `REVIEW` and cannot be fulfilled. Cancel test orders after review to close them.
-6. After written/observed acceptance, set live checkout URL and hosted host exactly as approved, `PAYZY_TEST_MODE=off`, `PAYZY_STATUS_AMOUNT_BASIS=CUSTOMER_TOTAL` only if the test proved it, `PAYZY_LIVE_CHECKOUT_CONFIRMED=true`, and finally `PAYZY_ENABLED=true`; keep `PAYZY_ADMIN_ONLY=true` for any administrator-only live smoke test. **That administrator payment is a real charge and reserves production stock; do not run it without explicit approval.** Recreate the backend process so it sees the new environment. An administrator's `/availability` must become `available:true` while customer/guest availability remains false. After successful testing and approval to open Payzy to customers, set `PAYZY_ADMIN_ONLY=false` and recreate the backend; signed-in customer availability will then become true when all other configuration gates pass. Monitor the Payzy review queue and compare settlement separately. To stop new Payzy attempts, set only `PAYZY_ENABLED=false` and recreate the backend; leave reconciliation enabled and preserve payment rows.
+4. Deploy the frontend using the existing project settings. Verify `VITE_API_BASE_URL` points to the intended backend.
+5. In an isolated sandbox use `PAYZY_TEST_MODE=on`, the approved sandbox checkout URL, sandbox credentials, backend return URL and confirmed hosted URL allowlist. Compare the merchant and provider references, amount including freight, and final status. Sandbox orders remain in review and cannot be fulfilled.
+6. For live checkout use the approved endpoint, live hosted hostname, live credentials and `PAYZY_TEST_MODE=off`. Use `PAYZY_STATUS_AMOUNT_BASIS=CUSTOMER_TOTAL` and `PAYZY_LIVE_CHECKOUT_CONFIRMED=true` only after provider confirmation. Set `PAYZY_ENABLED=true` and recreate the backend. **Live checkout can charge customers and reserve stock.** Guests must sign in. To stop new attempts, set `PAYZY_ENABLED=false` and recreate the backend. Keep reconciliation enabled and preserve payment rows.
 
 ## Remaining provider evidence before live activation
 

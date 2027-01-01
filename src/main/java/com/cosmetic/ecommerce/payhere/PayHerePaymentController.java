@@ -25,7 +25,7 @@ public class PayHerePaymentController {
         this.properties = properties;
     }
 
-    public record Availability(boolean available, boolean sandbox, HostedCheckoutStatus reason) {}
+    public record Availability(boolean available, boolean sandbox, HostedCheckoutStatus reason, String access) {}
 
     @GetMapping("/availability")
     public ResponseEntity<Availability> availability(Authentication authentication) {
@@ -34,7 +34,8 @@ public class PayHerePaymentController {
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .header(HttpHeaders.VARY, HttpHeaders.AUTHORIZATION)
-                .body(new Availability(available, available && properties.isSandbox(), available ? null : status));
+                .body(new Availability(available, available && properties.isSandbox(), available ? null : status,
+                        HostedCheckoutStatus.ACCESS));
     }
 
     @PostMapping("/checkout/cart")

@@ -45,7 +45,7 @@ class PayHereSecurityTest {
     @Test void availabilityAndCheckoutRoutesEnforceAuthentication() throws Exception {
         when(properties.isSandbox()).thenReturn(true);
         when(payments.availabilityFor(any())).thenAnswer(inv ->
-                HostedCheckoutStatus.forAccount(inv.getArgument(0), false, HostedCheckoutStatus.AVAILABLE));
+                HostedCheckoutStatus.forAccount(inv.getArgument(0), HostedCheckoutStatus.AVAILABLE));
 
         mvc.perform(get("/api/payments/payhere/availability"))
                 .andExpect(status().isOk())
@@ -70,10 +70,9 @@ class PayHereSecurityTest {
                 .andExpect(status().isUnauthorized());
     }
 
-    @Test void onlyCurrentAdminsSeeConfigurationIssuesAndMayInitiate() throws Exception {
-        when(properties.isAdminOnly()).thenReturn(true);
+    @Test void onlyCurrentAdminsSeeConfigurationIssues() throws Exception {
         when(payments.availabilityFor(any())).thenAnswer(inv ->
-                HostedCheckoutStatus.forAccount(inv.getArgument(0), true, HostedCheckoutStatus.CREDENTIALS_MISSING));
+                HostedCheckoutStatus.forAccount(inv.getArgument(0), HostedCheckoutStatus.CREDENTIALS_MISSING));
         var account = user("admin@example.test", "ADMIN");
         when(users.findByEmail(account.getEmail())).thenReturn(account);
         String token = "Bearer " + jwt.generateToken(account.getEmail(), "ADMIN");
@@ -84,12 +83,7 @@ class PayHereSecurityTest {
                 .andExpect(header().stringValues("Vary", org.hamcrest.Matchers.hasItem("Authorization")));
         account.setRole("USER");
         mvc.perform(get(url).header("Authorization", token))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.reason").value("ADMIN_ONLY"));
-        for (String path : java.util.List.of("cart", "direct")) {
-            mvc.perform(post("/api/payments/payhere/checkout/" + path).header("Authorization", token)
-                            .contentType(MediaType.APPLICATION_JSON).content("{}"))
-                    .andExpect(status().isForbidden());
-        }
+                .andExpect(status().isOk()).andExpect(jsonPath("$.reason").value("UNAVAILABLE"));
         account.setSessionVersion(1);
         mvc.perform(get(url).header("Authorization", token))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.reason").value("SIGN_IN_REQUIRED"));
@@ -117,8 +111,7 @@ class PayHereSecurityTest {
                 .andExpect(status().isBadRequest());
     }
 
-    @Test void signedInCustomerCanUseBothCheckoutRoutesWhenAdminGateIsOff() throws Exception {
-        when(properties.isAdminOnly()).thenReturn(false);
+    @Test void signedInCustomerCanUseBothCheckoutRoutes() throws Exception {
         when(users.findByEmail("buyer@example.test")).thenReturn(user("buyer@example.test", "USER"));
         when(payments.checkoutCart(any(), any(), eq("buyer@example.test")))
                 .thenReturn(new PayHerePaymentService.CheckoutStart(7L, "SKPH-cart", "PENDING", false,

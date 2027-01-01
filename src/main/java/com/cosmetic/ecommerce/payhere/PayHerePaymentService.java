@@ -70,11 +70,7 @@ public class PayHerePaymentService {
     }
 
     public HostedCheckoutStatus availabilityFor(Authentication authentication) {
-        return HostedCheckoutStatus.forAccount(authentication, properties.isAdminOnly(), properties.initiationStatus());
-    }
-
-    public boolean isAvailableFor(Authentication authentication) {
-        return availabilityFor(authentication) == HostedCheckoutStatus.AVAILABLE;
+        return HostedCheckoutStatus.forAccount(authentication, properties.initiationStatus());
     }
 
     public CheckoutStart checkoutCart(String key, CartOrderRequestDTO request, String email) {
@@ -399,11 +395,10 @@ public class PayHerePaymentService {
         if (!HostedCheckoutStatus.signedIn(authentication)) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication required");
         }
-        if (!authentication.getName().equals(email) || !isAvailableFor(authentication)) {
+        if (!authentication.getName().equals(email)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "PayHere checkout is unavailable for this account");
         }
     }
-
 
     private static LocalDateTime utcNow() { return LocalDateTime.now(ZoneOffset.UTC); }
 

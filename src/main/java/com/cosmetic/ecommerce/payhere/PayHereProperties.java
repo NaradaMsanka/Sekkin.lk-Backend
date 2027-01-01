@@ -13,7 +13,6 @@ public class PayHereProperties {
     public static final String LIVE_CHECKOUT_URL = "https://www.payhere.lk/pay/checkout";
 
     @Value("${app.payhere.enabled:false}") private boolean enabled;
-    @Value("${app.payhere.admin-only:false}") private boolean adminOnly;
     @Value("${app.payhere.sandbox:true}") private boolean sandbox = true;
     @Value("${app.payhere.merchant-id:}") private String merchantId;
     @Value("${app.payhere.merchant-secret:}") private String merchantSecret;
@@ -23,7 +22,6 @@ public class PayHereProperties {
     @Value("${app.checkout.enabled:false}") private boolean checkoutEnabled;
 
     public boolean isEnabled() { return enabled; }
-    public boolean isAdminOnly() { return adminOnly; }
     public boolean isSandbox() { return sandbox; }
     public String getMerchantId() { return merchantId == null ? "" : merchantId.trim(); }
     public String getMerchantSecret() { return merchantSecret == null ? "" : merchantSecret.trim(); }

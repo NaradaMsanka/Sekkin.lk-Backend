@@ -28,7 +28,6 @@ class PayzyConfigurationTest {
 
     @Test void availabilityReportsTheFirstBlockingSetting() {
         var p = configured();
-        assertFalse(p.isAdminOnly());
         assertEquals(HostedCheckoutStatus.AVAILABLE, p.initiationStatus());
         ReflectionTestUtils.setField(p, "responseUrl", "http://example.test");
         assertEquals(HostedCheckoutStatus.INVALID_URLS, p.initiationStatus());

@@ -4,7 +4,7 @@
 
 1. Open **Buy now** or **Cart → Checkout**. Wait for each gateway’s own result. **Checking** and **Retrying** mean the store is still waiting for a response.
 2. Use **Retry PayHere** or **Retry Payzy** for a failed check. You can keep your delivery details and payment selection. A retry asks the store about availability and does not place an order.
-3. For **Sign in**, use **Sign in again** with your account. If customers see **Admin only**, check the running backend’s environment settings below.
+3. For **Sign in**, use **Sign in again** with your account. Both gateways accept every signed-in customer when configured. An **Admin only** message indicates an older deployment.
 4. If you already pressed **Continue to PayHere** or **Continue to Payzy** and the result is unclear, check **My orders** before trying another order. The availability check cannot tell you whether payment succeeded.
 
 ## Why the old screen was misleading
@@ -28,14 +28,14 @@ Opening these URLs in a separate address bar normally sends no bearer token and 
 | --- | --- |
 | HTTP 200, `available: true` | PayHere must include boolean `sandbox`. Payzy must include string `testMode` equal to `on` or `off`. A missing or invalid mode keeps the method disabled. |
 | `SIGN_IN_REQUIRED` or HTTP 401 | Sign in again. This project’s tokens expire after seven days. A revoked session, disabled account or missing authorization header can give the same result. If it keeps happening, check that every API instance uses the same JWT secret and user database and that the proxy forwards authorization. |
-| `ADMIN_ONLY` | The server still restricts the gateway to administrators. Set the corresponding admin-only flag to `false` on every instance and restart or recreate the backend. |
+| `ADMIN_ONLY` or no `access` field | An older backend answered the request. Check the VPS deployment log, container image or JAR and API domain destination. |
 | `CHECKOUT_DISABLED` | The global ordering switch is off. Check `CHECKOUT_ENABLED` on the running backend. |
 | `GATEWAY_DISABLED` | Check `PAYHERE_ENABLED` or `PAYZY_ENABLED`. Demo startup deliberately disables both. |
 | `CREDENTIALS_MISSING` | Supply the matching ID and secret in backend secret storage. |
 | `INVALID_URLS` | Check protocol, host, mode and exact paths against the settings below. |
 | `INVALID_MODE` or `HOSTS_MISSING` | Check the Payzy mode and list of approved hosted checkout hostnames. |
 | `LIVE_NOT_CONFIRMED` | Payzy live checkout lacks required provider or amount verification. Follow the [Payzy release checks](PAYZY_INTEGRATION_STATUS.md) before changing live settings. |
-| `UNAVAILABLE` or HTTP 200 with `available: false` and no reason | Configuration details are hidden from customers. Older API versions also omit reasons. Verify the backend release and signed-in account. |
+| `UNAVAILABLE` | The store cannot initiate the selected payment method. Find the specific configuration issue in the startup log or the admin account’s availability response. |
 | HTTP 403, 404, HTML or invalid JSON | Check access rules, API base URL, proxy routing and deployed backend version. |
 | HTTP 429 | Wait for the server’s retry interval before trying again. |
 | HTTP 503 with “Authentication temporarily unavailable” | The backend could not look up the account. Check database connectivity, pool saturation and server logs at that timestamp. |
@@ -46,7 +46,7 @@ If both fail at once, start with the shared API, login, database and global chec
 ## Deploy and verify
 
 1. Confirm which API the frontend uses. This workspace’s normal frontend points at `https://api.sekkin.lk`. For local testing use `Backend\start-local.ps1` with the intended test database and run `npm run dev:local` in `Frontend/frontend`. The demo script disables hosted payments. A local `.env` does not configure a hosted API.
-2. Set `PAYHERE_ADMIN_ONLY=false` and `PAYZY_ADMIN_ONLY=false` on **every** backend instance. Both now default to false. An existing explicit true overrides the new default. Set `CHECKOUT_ENABLED=true`, `PAYHERE_ENABLED=true` and `PAYZY_ENABLED=true` for configured gateways. Keep merchant secrets on the backend and out of Git and Vite variables.
+2. Set `CHECKOUT_ENABLED=true`, `PAYHERE_ENABLED=true` and `PAYZY_ENABLED=true` for configured gateways. This release ignores the retired `PAYHERE_ADMIN_ONLY` and `PAYZY_ADMIN_ONLY` settings, including any old overrides. Keep merchant secrets on the backend and out of Git and Vite variables.
 3. Check each enabled gateway using the matching environment. These are the current project’s sandbox requirements. Preserve existing live settings on a live deployment.
 
 | Gateway | Backend settings for a controlled sandbox |
@@ -58,8 +58,9 @@ If both fail at once, start with the shared API, login, database and global chec
 
 Use the verified HTTPS domains for the environment being tested. The URLs above show this store’s deployed paths. Keep callback traffic for test orders on the intended test backend. Never change the live confirmation flags just to make a badge appear.
 
-4. Deploy the backend first and restart or recreate all instances with their intended environment. No schema change is required for this availability update. Verify the guest response contains `SIGN_IN_REQUIRED`. Then deploy the frontend and reload the checkout.
-5. Signed-in customers and administrators can use configured gateways in both Cart and Buy Now. Guests must sign in. Customer access leaves sandbox and live settings unchanged.
+4. Deploy the backend and recreate all instances with their intended environment. No schema change is required for this availability update. Look for `Hosted checkout access=ALL_SIGNED_IN_USERS` in the startup log. It reports each gateway’s configuration result and mode without credentials. A successful GitHub build alone cannot confirm that the VPS is serving it.
+5. Open each availability URL on the live API. A signed-out request should include `"access":"ALL_SIGNED_IN_USERS"` and `"reason":"SIGN_IN_REQUIRED"`. If the access field is missing, compare the deployed commit with GitHub, check the deployment webhook and confirm the reverse proxy serves the updated process on every instance.
+6. Signed-in customers and administrators can use configured gateways in both Cart and Buy Now. Customer access leaves sandbox and live settings unchanged.
 
 ## Evidence from 1 January 2027
 

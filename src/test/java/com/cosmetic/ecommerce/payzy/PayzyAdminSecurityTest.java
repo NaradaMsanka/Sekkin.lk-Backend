@@ -24,8 +24,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest(controllers = PayzyPaymentController.class, properties = {
-        "security.jwt.secret=synthetic-payzy-role-test-key-000000000000",
-        "app.payzy.admin-only=true"
+        "security.jwt.secret=synthetic-payzy-role-test-key-000000000000"
 })
 @Import({SecurityConfig.class, JwtFilter.class, JwtUtil.class, PayzyProperties.class})
 class PayzyAdminSecurityTest {
@@ -42,7 +41,7 @@ class PayzyAdminSecurityTest {
         account.setEmail("admin@example.test"); account.setRole("ADMIN");
         when(users.findByEmail(account.getEmail())).thenReturn(account);
         when(payments.availabilityFor(nullable(Authentication.class))).thenAnswer(call ->
-                HostedCheckoutStatus.forAccount(call.getArgument(0), true, HostedCheckoutStatus.AVAILABLE));
+                HostedCheckoutStatus.forAccount(call.getArgument(0), HostedCheckoutStatus.AVAILABLE));
         when(payments.checkoutCart(anyString(), any(), eq(account.getEmail())))
                 .thenReturn(new PayzyPaymentService.CheckoutStart(7L, "SK-test", "https://checkout.payzypay.xyz/test", "PENDING"));
         when(payments.checkoutDirect(anyString(), any(), eq(account.getEmail())))
@@ -80,7 +79,7 @@ class PayzyAdminSecurityTest {
         verify(payments).checkoutDirect(anyString(), any(), eq(account.getEmail()));
     }
 
-    @Test void guestAndCurrentCustomerCannotInitiateAnyPayzyRoute() throws Exception {
+    @Test void guestsCannotInitiateAnyPayzyRoute() throws Exception {
         for (var request : java.util.List.of(
                 post("/api/payments/payzy/checkout/cart").header("Idempotency-Key", key())
                         .contentType("application/json").content(cartBody()),
@@ -88,15 +87,13 @@ class PayzyAdminSecurityTest {
                         .contentType("application/json").content(directBody()),
                 post("/api/payments/payzy/initiate").contentType("application/json").content("{\"orderId\":7}"))) {
             mvc.perform(request).andExpect(status().isUnauthorized());
-            account.setRole("USER");
-            mvc.perform(request.header("Authorization", token())).andExpect(status().isForbidden());
         }
         verify(payments, never()).checkoutCart(anyString(), any(), anyString());
         verify(payments, never()).checkoutDirect(anyString(), any(), anyString());
         verify(payments, never()).initiate(anyLong(), anyString());
     }
 
-    @Test void availabilityChangesWithDatabaseRoleAndNeverExposesModeToGuestOrCustomer() throws Exception {
+    @Test void availabilityIsIndependentOfDatabaseRoleAndNeverExposesModeToGuests() throws Exception {
         String token = token();
         mvc.perform(get("/api/payments/payzy/availability").header("Authorization", token))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.available").value(true))
@@ -105,9 +102,8 @@ class PayzyAdminSecurityTest {
                 .andExpect(header().stringValues("Vary", org.hamcrest.Matchers.hasItem("Authorization")));
         account.setRole("USER");
         mvc.perform(get("/api/payments/payzy/availability").header("Authorization", token))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.available").value(false))
-                .andExpect(jsonPath("$.reason").value("ADMIN_ONLY"))
-                .andExpect(jsonPath("$.testMode").value(org.hamcrest.Matchers.nullValue()));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.available").value(true))
+                .andExpect(jsonPath("$.testMode").value("on"));
         mvc.perform(get("/api/payments/payzy/availability"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.available").value(false))
                 .andExpect(jsonPath("$.reason").value("SIGN_IN_REQUIRED"))
